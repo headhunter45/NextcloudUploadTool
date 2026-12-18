@@ -6,8 +6,14 @@ pub enum NextcloudError {
     #[error("Invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
 
-    #[error("HTTP request failed: {0}")]
+    #[error("HTTP request failed: {}", describe_error_chain(.0))]
     Http(#[from] reqwest::Error),
+
+    #[error("Upload of '{path}' stalled: no progress for {} seconds", .stall.as_secs())]
+    UploadStalled {
+        path: String,
+        stall: std::time::Duration,
+    },
 
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -32,6 +38,22 @@ pub enum NextcloudError {
 
     #[error("{0}")]
     Other(String),
+}
+
+/// Render an error followed by its chain of underlying causes, e.g.
+/// `error sending request for url (...): operation timed out`.
+fn describe_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = err.to_string();
+    let mut source = err.source();
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        if !out.contains(&text) {
+            out.push_str(": ");
+            out.push_str(&text);
+        }
+        source = cause.source();
+    }
+    out
 }
 
 /// Convenience type alias for `Result<T, NextcloudError>`.

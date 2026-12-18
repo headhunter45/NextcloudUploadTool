@@ -29,6 +29,9 @@ pub struct ServerStatus {
 pub struct NextcloudClient {
     pub(crate) config: ClientConfig,
     pub(crate) http: reqwest::Client,
+    /// Client for streaming uploads: no total request deadline (uploads may legitimately take
+    /// far longer than `config.timeout`); stalls are detected by `upload_stall_timeout` instead.
+    pub(crate) upload_http: reqwest::Client,
 }
 
 impl NextcloudClient {
@@ -57,11 +60,21 @@ impl NextcloudClient {
         headers.insert("OCS-APIRequest", HeaderValue::from_static("true"));
 
         let http = reqwest::Client::builder()
-            .default_headers(headers)
+            .default_headers(headers.clone())
             .timeout(config.timeout)
             .build()?;
 
-        Ok(Self { config, http })
+        let upload_http = reqwest::Client::builder()
+            .default_headers(headers)
+            .connect_timeout(config.timeout)
+            .tcp_keepalive(std::time::Duration::from_secs(30))
+            .build()?;
+
+        Ok(Self {
+            config,
+            http,
+            upload_http,
+        })
     }
 
     /// Reference to the underlying client configuration.

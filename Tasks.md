@@ -99,6 +99,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-025](#nut-025) | Optimize CI Workflow with Fast-Forward Commit Reuse and Git Notes Metadata | Done   | Chore       |
 | [NUT-026](#nut-026) | Build React Documentation & Marketing Website on GitHub Pages              | Done   | Feature     |
 | [NUT-027](#nut-027) | Configure GitHub Pages Deployment Workflow on develop Branch Updates       | Done   | Chore       |
+| [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 
 ---
 
@@ -736,6 +737,29 @@ Create a GitHub Actions GitHub Pages deployment workflow (modeled after `OpenTas
 **Dependencies:**
 
 - NUT-026
+
+
+<a id="nut-028" class="task" data-status="done" data-task-type="bug"></a>
+
+### Fix Large Uploads Aborting After 30-Second Request Timeout
+
+**ID:** NUT-028  
+**Status:** Done  
+**Type:** Bug
+
+**Description:**  
+The shared `reqwest::Client` is built with `.timeout(config.timeout)` (default 30s). In reqwest this is a total-request deadline that includes streaming the request body, so every WebDAV `PUT` that takes longer than 30 seconds is aborted with `HTTP request failed: error sending request for url (...)`. On a ~1 MiB/s link any file larger than ~25-30 MiB fails. Uploads must not have a total wall-clock deadline; instead they should only fail when the connection stalls, while short API calls keep their existing timeout.
+
+**Requirements:**
+
+- [x] Remove the total-request deadline from WebDAV upload `PUT` requests while keeping `config.timeout` as the deadline for non-upload API calls
+- [x] Apply a connect timeout and an upload inactivity watchdog (`upload_stall_timeout`, default 120s) so stalled uploads still fail instead of hanging forever
+- [x] Surface the underlying error cause (e.g. "operation timed out") in `HTTP request failed` messages
+- [x] Add a regression test proving an upload that takes longer than the configured request timeout succeeds
+
+**Dependencies:**
+
+- NUT-003
 
 ---
 

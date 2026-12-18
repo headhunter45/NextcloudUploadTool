@@ -7,6 +7,10 @@ use crate::error::{NextcloudError, Result};
 /// Default request timeout for API calls (excluding long streaming uploads).
 pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
+/// Default inactivity timeout for streaming uploads: an upload is aborted only when no
+/// body data has been sent (or, after the body is sent, no response received) for this long.
+pub const DEFAULT_UPLOAD_STALL_TIMEOUT_SECS: u64 = 120;
+
 /// Application version resolved at compile time from the greatest ancestor `v*` git tag
 /// (falling back to `CARGO_PKG_VERSION`).
 pub const VERSION: &str = env!("NUT_VERSION");
@@ -39,9 +43,15 @@ pub struct ClientConfig {
     /// User authentication credentials.
     pub credentials: Option<AccountCredentials>,
 
-    /// Request timeout for standard API calls.
+    /// Request timeout for standard API calls. Also used as the connect timeout for uploads,
+    /// but never as a total deadline for upload transfers.
     #[serde(with = "humantime_serde", default = "default_timeout")]
     pub timeout: Duration,
+
+    /// Inactivity timeout for streaming uploads. Uploads have no total deadline; they fail
+    /// only when no progress is made for this long.
+    #[serde(with = "humantime_serde", default = "default_upload_stall_timeout")]
+    pub upload_stall_timeout: Duration,
 
     /// Custom User-Agent header.
     pub user_agent: String,
@@ -49,6 +59,10 @@ pub struct ClientConfig {
 
 fn default_timeout() -> Duration {
     Duration::from_secs(DEFAULT_TIMEOUT_SECS)
+}
+
+fn default_upload_stall_timeout() -> Duration {
+    Duration::from_secs(DEFAULT_UPLOAD_STALL_TIMEOUT_SECS)
 }
 
 // Simple serde helper for duration if humantime_serde is not pulled in
@@ -105,6 +119,7 @@ impl ClientConfig {
             server_url,
             credentials,
             timeout: default_timeout(),
+            upload_stall_timeout: default_upload_stall_timeout(),
             user_agent: DEFAULT_USER_AGENT.to_string(),
         })
     }
@@ -124,6 +139,12 @@ impl ClientConfig {
     /// Set a custom request timeout.
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Set a custom upload inactivity (stall) timeout.
+    pub fn with_upload_stall_timeout(mut self, timeout: Duration) -> Self {
+        self.upload_stall_timeout = timeout;
         self
     }
 
