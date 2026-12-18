@@ -100,6 +100,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-026](#nut-026) | Build React Documentation & Marketing Website on GitHub Pages              | Done   | Feature     |
 | [NUT-027](#nut-027) | Configure GitHub Pages Deployment Workflow on develop Branch Updates       | Done   | Chore       |
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
+| [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 
 ---
 
@@ -760,6 +761,33 @@ The shared `reqwest::Client` is built with `.timeout(config.timeout)` (default 3
 **Dependencies:**
 
 - NUT-003
+
+
+<a id="nut-029" class="task" data-status="done" data-task-type="feature"></a>
+
+### Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection
+
+**ID:** NUT-029  
+**Status:** Done  
+**Type:** Feature
+
+**Description:**  
+Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCOL` upload folder, numbered chunk `PUT`s, `MOVE` of `.file` to the destination) so large uploads are split into independently transferred requests that cooperate better with reverse proxies. Integrates the original `add-chunking` branch work with NUT-028: chunk transfers use the dedicated upload client and inactivity watchdog instead of fixed long timeouts, report smooth byte-level progress, and follow the v2 protocol header requirements.
+
+**Requirements:**
+
+- [x] Upload files larger than `NEXTCLOUD_CHUNK_SIZE` (10 MiB) via chunking v2; smaller files keep the single streaming `PUT`
+- [x] Send the `Destination` header on `MKCOL`, every chunk `PUT`, and the final `MOVE`, plus `OC-Total-Length` on chunk `PUT`s (early quota check) and the `MOVE`
+- [x] Send chunk `PUT`s through the upload client with the shared `upload_stall_timeout` watchdog (no fixed per-chunk deadline); give the final `MOVE` a long fixed assembly timeout
+- [x] Report progress at stream-buffer granularity within each chunk, not once per chunk
+- [x] Keep chunk numbers within 1..=10000 by growing the chunk size for very large files
+- [x] Delete the remote upload folder when a chunk or the assembly step fails
+- [x] Create parent folders only once per upload
+- [x] Add tests covering the v2 request sequence and headers, progress events, and cleanup on chunk failure
+
+**Dependencies:**
+
+- NUT-028
 
 ---
 
