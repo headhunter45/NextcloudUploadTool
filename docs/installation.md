@@ -4,7 +4,37 @@
 
 ---
 
-## 1. Pre-built Binaries & Installers
+## 1. Package Managers
+
+### macOS & Linux (Homebrew)
+```bash
+# Install CLI (`nut`) + shell completions:
+brew install headhunter45/tap/nut
+
+# Install macOS Desktop GUI (`Nextcloud Upload Tool.app`):
+brew install --cask headhunter45/tap/nextcloud-upload-tool
+```
+
+### Windows (Winget & Chocolatey)
+```powershell
+# Windows Package Manager (Winget):
+winget install headhunter45.NextcloudUploadTool
+
+# Chocolatey:
+choco install nextcloud-upload-tool
+```
+
+### Arch Linux (AUR)
+```bash
+# Using an AUR helper (paru / yay):
+yay -S nextcloud-upload-tool-bin
+```
+
+*(Manifest definitions are maintained in [`packaging/`](../packaging/README.md).)*
+
+---
+
+## 2. Pre-built Binaries & Installers
 
 Download pre-built releases for your operating system from the [Releases](https://github.com/majinnaibu/nextcloud-upload-tool/releases) page.
 
@@ -48,20 +78,20 @@ Download pre-built releases for your operating system from the [Releases](https:
 
 ---
 
-## 2. Building from Source
+## 3. Building from Source
 
 ### Prerequisites
 - **Rust toolchain** (1.75+): Install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
-- **Node.js** (v20+) and **npm** (for GUI frontend build)
+- **Node.js** (v20, pinned in `.nvmrc`) and **Yarn Berry** (`corepack enable`)
 - **Platform Development Libraries**:
-  - **Linux**: `sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libssl-dev patchelf`
+  - **Linux**: `sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev pkg-config patchelf`
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
   - **Windows**: Visual Studio C++ Build Tools
 
 ### Build the CLI (`nut`)
 ```bash
-git clone https://github.com/majinnaibu/nextcloud-upload-tool.git
-cd nextcloud-upload-tool
+git clone https://github.com/headhunter45/NextcloudUploadTool.git
+cd NextcloudUploadTool
 
 cargo build --release -p nut
 # The binary is placed at target/release/nut
@@ -70,8 +100,9 @@ cargo build --release -p nut
 ### Build the Desktop GUI
 ```bash
 cd gui
-npm install
-npm run build
-npm run tauri build
+corepack enable
+yarn install
+yarn build
+yarn tauri build
 # The packaged bundle is located in gui/src-tauri/target/release/bundle/
 ```

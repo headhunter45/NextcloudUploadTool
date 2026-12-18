@@ -1,8 +1,11 @@
 use bytes::Bytes;
-use futures_util::Stream;
+use futures_util::{Stream, StreamExt};
 use reqwest::header::CONTENT_LENGTH;
 use reqwest::Method;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::io::AsyncRead;
 use tokio_util::io::ReaderStream;
 
@@ -15,6 +18,32 @@ pub const DEFAULT_CHUNK_SIZE: usize = 64 * 1024;
 
 /// Default chunk size for Nextcloud chunked uploads (10 MiB).
 pub const NEXTCLOUD_CHUNK_SIZE: usize = 10 * 1024 * 1024;
+
+/// Tracks the time of the most recent upload progress (a body chunk handed to the transport).
+#[derive(Clone)]
+struct ActivityTracker {
+    origin: Instant,
+    last_ms: Arc<AtomicU64>,
+}
+
+impl ActivityTracker {
+    fn new() -> Self {
+        Self {
+            origin: Instant::now(),
+            last_ms: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn touch(&self) {
+        let now = self.origin.elapsed().as_millis() as u64;
+        self.last_ms.store(now, Ordering::Relaxed);
+    }
+
+    fn idle(&self) -> Duration {
+        let last = Duration::from_millis(self.last_ms.load(Ordering::Relaxed));
+        self.origin.elapsed().saturating_sub(last)
+    }
+}
 
 impl NextcloudClient {
     /// Build the WebDAV uploads base URL for chunked transfers.
@@ -63,20 +92,36 @@ impl NextcloudClient {
         }
 
         let url = self.webdav_url(remote_path)?;
-        let progress_stream = ProgressStream::new(stream, content_length, callback);
+        let activity = ActivityTracker::new();
+        let tracker = activity.clone();
+        let tracked_stream = stream.inspect(move |_| tracker.touch());
+        let progress_stream = ProgressStream::new(tracked_stream, content_length, callback);
         let body = reqwest::Body::wrap_stream(progress_stream);
 
-        // Streaming uploads must not be killed by the standard 30s API timeout
-        let mut req = self
-            .http
-            .put(url)
-            .body(body)
-            .timeout(std::time::Duration::from_secs(86400));
+        // Uploads use a client without a total request deadline; a transfer is aborted only
+        // when it makes no progress for `upload_stall_timeout`.
+        let mut req = self.upload_http.put(url).body(body);
         if let Some(len) = content_length {
             req = req.header(CONTENT_LENGTH, len);
         }
 
-        let response = req.send().await?;
+        let stall = self.config.upload_stall_timeout;
+        let check_interval = (stall / 4).clamp(Duration::from_millis(10), Duration::from_secs(1));
+        let send = req.send();
+        tokio::pin!(send);
+        let response = loop {
+            tokio::select! {
+                res = &mut send => break res?,
+                _ = tokio::time::sleep(check_interval) => {
+                    if activity.idle() >= stall {
+                        return Err(NextcloudError::UploadStalled {
+                            path: remote_path.to_string(),
+                            stall,
+                        });
+                    }
+                }
+            }
+        };
         let status = response.status();
 
         if status.is_success() {
@@ -363,5 +408,139 @@ impl NextcloudClient {
             self.create_folder(&current_path).await?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ClientConfig;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// Minimal HTTP/1.1 server: accepts one PUT, reads the full body, replies 201,
+    /// and returns the number of body bytes received.
+    async fn spawn_put_server() -> (String, tokio::task::JoinHandle<usize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = Vec::new();
+            let mut tmp = [0u8; 8192];
+            let header_end = loop {
+                let n = sock.read(&mut tmp).await.unwrap();
+                if n == 0 {
+                    return 0;
+                }
+                buf.extend_from_slice(&tmp[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let headers = String::from_utf8_lossy(&buf[..header_end]).to_ascii_lowercase();
+            let content_length: usize = headers
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .map(|v| v.trim().parse().unwrap())
+                .unwrap_or(0);
+            let mut received = buf.len() - header_end;
+            while received < content_length {
+                let n = sock.read(&mut tmp).await.unwrap();
+                if n == 0 {
+                    return received;
+                }
+                received += n;
+            }
+            sock.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
+                .await
+                .unwrap();
+            received
+        });
+        (format!("http://{addr}/"), handle)
+    }
+
+    /// A body stream that yields `chunks` chunks of `size` bytes, sleeping `delay` before each.
+    fn slow_stream(
+        chunks: usize,
+        size: usize,
+        delay: Duration,
+    ) -> impl Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send + Sync + 'static {
+        futures_util::stream::unfold(0usize, move |i| async move {
+            if i >= chunks {
+                return None;
+            }
+            tokio::time::sleep(delay).await;
+            Some((Ok(Bytes::from(vec![b'x'; size])), i + 1))
+        })
+    }
+
+    #[tokio::test]
+    async fn upload_longer_than_request_timeout_succeeds() {
+        let (url, server) = spawn_put_server().await;
+        let config = ClientConfig::with_credentials(&url, "user", "pass")
+            .unwrap()
+            .with_timeout(Duration::from_millis(300))
+            .with_upload_stall_timeout(Duration::from_secs(2));
+        let client = NextcloudClient::new(config).unwrap();
+
+        // 8 chunks x 150ms = ~1.2s total, well beyond the 300ms request timeout.
+        let total = 8 * 1024;
+        let result = client
+            .upload_stream(
+                "big.bin",
+                slow_stream(8, 1024, Duration::from_millis(150)),
+                Some(total as u64),
+                None,
+            )
+            .await;
+
+        assert_eq!(result.unwrap(), total as u64);
+        assert_eq!(server.await.unwrap(), total);
+    }
+
+    #[tokio::test]
+    async fn stalled_upload_fails_with_stall_error() {
+        let (url, _server) = spawn_put_server().await;
+        let config = ClientConfig::with_credentials(&url, "user", "pass")
+            .unwrap()
+            .with_upload_stall_timeout(Duration::from_millis(300));
+        let client = NextcloudClient::new(config).unwrap();
+
+        let started = Instant::now();
+        let result = client
+            .upload_stream(
+                "stalled.bin",
+                slow_stream(2, 1024, Duration::from_secs(5)),
+                Some(2048),
+                None,
+            )
+            .await;
+
+        assert!(
+            matches!(result, Err(NextcloudError::UploadStalled { .. })),
+            "expected UploadStalled, got {result:?}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[tokio::test]
+    async fn http_error_message_includes_underlying_cause() {
+        let (url, _server) = spawn_put_server().await;
+        let config = ClientConfig::with_credentials(&url, "user", "pass")
+            .unwrap()
+            .with_timeout(Duration::from_millis(100));
+        let client = NextcloudClient::new(config).unwrap();
+
+        let body = reqwest::Body::wrap_stream(slow_stream(1, 16, Duration::from_secs(2)));
+        let err = client
+            .http()
+            .put(format!("{url}x"))
+            .header(CONTENT_LENGTH, 16)
+            .body(body)
+            .send()
+            .await
+            .unwrap_err();
+        let message = NextcloudError::from(err).to_string();
+        assert!(message.contains("timed out"), "message was: {message}");
     }
 }
