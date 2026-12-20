@@ -26,6 +26,19 @@ pub const NEXTCLOUD_MAX_CHUNKS: u64 = 10_000;
 /// and sends no data, so the inactivity watchdog cannot apply.
 pub const CHUNK_ASSEMBLY_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// How many times `MKCOL` is sent in total while the server answers `423 Locked`.
+///
+/// Nextcloud locks a folder while creating it, so a concurrent `MKCOL` for the same
+/// folder (e.g. two uploads into the same new folder) is briefly rejected with 423.
+pub const MKCOL_LOCKED_MAX_ATTEMPTS: u32 = 6;
+
+/// Delay before the first `MKCOL` retry after `423 Locked`; doubled for each further retry
+/// (250 ms, 500 ms, 1 s, 2 s, 4 s: about 7.75 s in total before giving up).
+#[cfg(not(test))]
+const MKCOL_LOCKED_INITIAL_DELAY: Duration = Duration::from_millis(250);
+#[cfg(test)]
+const MKCOL_LOCKED_INITIAL_DELAY: Duration = Duration::from_millis(5);
+
 /// Chunk size to use for `total_size` bytes: `base`, grown if needed so the number of
 /// chunks stays within [`NEXTCLOUD_MAX_CHUNKS`].
 fn effective_chunk_size(total_size: u64, base: usize) -> usize {
@@ -461,12 +474,31 @@ impl NextcloudClient {
     /// Create a remote directory using the WebDAV `MKCOL` method.
     ///
     /// Returns `Ok(())` if the directory was created (201) or already exists (405).
+    /// While the server answers `423 Locked` (another request is creating the same
+    /// folder), the request is retried with exponential backoff, up to
+    /// [`MKCOL_LOCKED_MAX_ATTEMPTS`] attempts in total.
     pub async fn create_folder(&self, remote_dir: &str) -> Result<()> {
         let url = self.webdav_url(remote_dir)?;
-        let mkcol_method = Method::from_bytes(b"MKCOL")
-            .map_err(|e| NextcloudError::Other(e.to_string()))?;
+        let mkcol_method =
+            Method::from_bytes(b"MKCOL").map_err(|e| NextcloudError::Other(e.to_string()))?;
 
-        let response = self.http.request(mkcol_method, url).send().await?;
+        let mut delay = MKCOL_LOCKED_INITIAL_DELAY;
+        let mut attempt = 1;
+        let response = loop {
+            let response = self
+                .http
+                .request(mkcol_method.clone(), url.clone())
+                .send()
+                .await?;
+            if response.status() != reqwest::StatusCode::LOCKED
+                || attempt >= MKCOL_LOCKED_MAX_ATTEMPTS
+            {
+                break response;
+            }
+            tokio::time::sleep(delay).await;
+            delay *= 2;
+            attempt += 1;
+        };
         let status = response.status();
 
         // 201 Created = success
@@ -726,6 +758,105 @@ mod tests {
             "MKCOL" | "PUT" | "MOVE" => 201,
             _ => 204,
         }
+    }
+
+    fn mkcol_client(url: &str) -> NextcloudClient {
+        NextcloudClient::new(ClientConfig::with_credentials(url, "user", "pass").unwrap()).unwrap()
+    }
+
+    fn mkcol_methods(log: &Arc<std::sync::Mutex<Vec<RecordedRequest>>>) -> Vec<String> {
+        log.lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.method.clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn create_folder_retries_while_locked_then_succeeds() {
+        // Each status function keeps its own counter, so tests do not share state.
+        fn locked_twice_then_created(_method: &str, _path: &str) -> u16 {
+            static CALLS: AtomicU64 = AtomicU64::new(0);
+            if CALLS.fetch_add(1, Ordering::SeqCst) < 2 {
+                423
+            } else {
+                201
+            }
+        }
+        let (url, log) = spawn_recording_server(locked_twice_then_created).await;
+
+        mkcol_client(&url).create_folder("Shared").await.unwrap();
+
+        assert_eq!(mkcol_methods(&log), ["MKCOL", "MKCOL", "MKCOL"]);
+    }
+
+    #[tokio::test]
+    async fn create_folder_accepts_already_exists_after_lock() {
+        fn locked_then_exists(_method: &str, _path: &str) -> u16 {
+            static CALLS: AtomicU64 = AtomicU64::new(0);
+            if CALLS.fetch_add(1, Ordering::SeqCst) < 1 {
+                423
+            } else {
+                405
+            }
+        }
+        let (url, log) = spawn_recording_server(locked_then_exists).await;
+
+        mkcol_client(&url).create_folder("Shared").await.unwrap();
+
+        assert_eq!(mkcol_methods(&log), ["MKCOL", "MKCOL"]);
+    }
+
+    #[tokio::test]
+    async fn create_folder_fails_when_lock_never_clears() {
+        fn always_locked(_method: &str, _path: &str) -> u16 {
+            423
+        }
+        let (url, log) = spawn_recording_server(always_locked).await;
+
+        let err = mkcol_client(&url)
+            .create_folder("Shared")
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(err, NextcloudError::ServerError { status: 423, .. }),
+            "unexpected error: {err:?}"
+        );
+        assert_eq!(
+            log.lock().unwrap().len(),
+            MKCOL_LOCKED_MAX_ATTEMPTS as usize
+        );
+    }
+
+    #[tokio::test]
+    async fn create_folder_all_retries_a_locked_parent() {
+        fn parent_locked_once(_method: &str, path: &str) -> u16 {
+            static PARENT_CALLS: AtomicU64 = AtomicU64::new(0);
+            if path.ends_with("/IntegrationTests")
+                && PARENT_CALLS.fetch_add(1, Ordering::SeqCst) == 0
+            {
+                423
+            } else {
+                201
+            }
+        }
+        let (url, log) = spawn_recording_server(parent_locked_once).await;
+
+        mkcol_client(&url)
+            .create_folder_all("IntegrationTests/Pipelines")
+            .await
+            .unwrap();
+
+        let paths: Vec<String> = log.lock().unwrap().iter().map(|r| r.path.clone()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/remote.php/dav/files/user/IntegrationTests",
+                "/remote.php/dav/files/user/IntegrationTests",
+                "/remote.php/dav/files/user/IntegrationTests/Pipelines",
+            ]
+        );
     }
 
     #[tokio::test]

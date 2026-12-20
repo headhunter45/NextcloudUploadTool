@@ -125,6 +125,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
+| [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
 
 ---
 
@@ -1324,6 +1325,29 @@ Package the build and release system from NUT-048 as a template that another AI 
 **Dependencies:**
 
 - NUT-048
+
+
+<a id="nut-050" class="task" data-status="done" data-task-type="bug"></a>
+
+### Retry Folder Creation When the Server Reports HTTP 423 Locked
+
+**ID:** NUT-050  
+**Status:** Done  
+**Type:** Bug
+
+**Description:**  
+Every upload first creates its parent folders level by level with WebDAV `MKCOL`. While Nextcloud creates a folder it locks it, so a second client creating the same folder at that moment gets `HTTP 423 Locked` (`OCA\DAV\Connector\Sabre\Exception\FileLocked`). `create_folder` only accepts 201 and 405, so the whole upload fails. This happens to parallel uploads into the same new folder (it intermittently fails the integration suite, whose tests share `IntegrationTests/`), and will affect the sync engine, which creates many folders.
+
+**Requirements:**
+
+- [x] Treat `423 Locked` from `MKCOL` as temporary: retry with a short exponential backoff for a bounded number of attempts
+- [x] Keep treating 201 and 405 (already exists) as success, including when they arrive on a retry
+- [x] Return the server error, with the original 423 status and message, if the folder is still locked after the last attempt
+- [x] Add unit tests: a lock that clears (423 then 201), a lock that clears into "already exists" (423 then 405), and a lock that never clears (error after the bounded attempts)
+
+**Dependencies:**
+
+- NUT-029
 
 ---
 
