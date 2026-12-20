@@ -1,2 +1,3 @@
 ci/macos-latest=passed timestamp=2026-12-20T18:49:43Z run_id=50665403094 event=push
 ci/ubuntu-latest=passed timestamp=2026-12-20T18:50:14Z run_id=50665403094 event=push
+ci/windows-latest=passed timestamp=2026-12-20T18:50:36Z run_id=50665403094 event=push
