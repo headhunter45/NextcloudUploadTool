@@ -1,1 +1,2 @@
 ci/macos-latest=passed timestamp=2026-12-20T18:49:02Z run_id=50665336776 event=pull_request
+ci/ubuntu-latest=passed timestamp=2026-12-20T18:49:11Z run_id=50665336776 event=pull_request
