@@ -1,8 +1,16 @@
 name: CI
 
+# Runs tests on pushes and pull requests to main, staging, and develop, and on v* tags.
+# The "ci/gate" commit status posted by the CI Merge Gate job is the check that
+# release.yml requires before publishing a release; keep the two in sync.
+#
+# Pushing a release tag (vX.Y.Z or vX.Y.Z-rc1, never *-dev) whose commit builds as that
+# version also builds every release artifact and creates or updates a DRAFT GitHub
+# release. release.yml (run manually) validates and publishes that draft.
 on:
   push:
     branches: ["main", "staging", "develop"]
+    tags: ["v*"]
   pull_request:
     branches: ["main", "staging", "develop"]
 
@@ -125,6 +133,10 @@ jobs:
         if: steps.check_cache.outputs.skip_build != 'true'
         run: cargo test --workspace --verbose
 
+      - name: Run release script tests
+        if: runner.os != 'Windows' && steps.check_cache.outputs.skip_build != 'true'
+        run: bash scripts/tests/run.sh
+
       - name: Record passed check metadata (Commit Status & Git Notes)
         if: success()
         shell: bash
@@ -225,3 +237,334 @@ jobs:
             -f description="All CI platform checks verified" \
             -f target_url="${RUN_URL}" >/dev/null || true
           echo "All CI platform checks verified for ${TARGET_SHA}."
+
+  # ---------------------------------------------------------------------------
+  # Release artifacts: only for a pushed release tag (never *-dev) whose commit
+  # builds as exactly that version. They fill a DRAFT release that release.yml
+  # publishes later; an already-published release is never modified.
+  # ---------------------------------------------------------------------------
+  version:
+    name: Compute Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.compute.outputs.version }}
+      publish_release: ${{ steps.compute.outputs.publish_release }}
+      prerelease: ${{ steps.compute.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags are needed to compute the version
+
+      - name: Compute version and release eligibility
+        id: compute
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(scripts/compute-version.sh --explain)"
+          echo "Project version: ${VERSION}"
+
+          PUBLISH=false
+          if [[ "${REF_TYPE}" == "tag" ]]; then
+            if [[ "${REF_NAME}" == *-dev ]]; then
+              echo "::notice::${REF_NAME} is a development tag; no draft release will be created."
+            elif [[ "${REF_NAME}" != "v${VERSION}" ]]; then
+              echo "::notice::This commit builds as ${VERSION}, not ${REF_NAME#v} (it carries another release tag); the run for tag v${VERSION} creates that draft."
+            else
+              PUBLISH=true
+            fi
+          fi
+
+          PRERELEASE=false
+          if [[ "${VERSION}" == *-* ]]; then PRERELEASE=true; fi
+
+          {
+            echo "version=${VERSION}"
+            echo "publish_release=${PUBLISH}"
+            echo "prerelease=${PRERELEASE}"
+          } >> "${GITHUB_OUTPUT}"
+
+  draft-release:
+    name: Prepare Draft Release
+    needs: [version, ci-gate]
+    if: needs.version.outputs.publish_release == 'true' && needs.ci-gate.result == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          header_version="$(scripts/changelog.sh get-version 2>/dev/null || true)"
+          if [[ "${header_version}" != "${VERSION}" ]]; then
+            echo "::warning title=CHANGELOG.md header says '${header_version:-missing}'::Releasing ${VERSION}, as tagged. Only the notes under the header are used."
+          fi
+          if ! scripts/changelog.sh notes > "${RUNNER_TEMP}/release-notes.md" 2> "${RUNNER_TEMP}/notes-error.txt"; then
+            echo "::error title=No release notes::$(cat "${RUNNER_TEMP}/notes-error.txt")"
+            exit 1
+          fi
+
+      - name: Create or update the draft release
+        id: draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r RELEASE_ID STATE <<<"$(.github/scripts/release-info.sh) "
+          if [[ "${RELEASE_ID}" == "none" ]]; then
+            RELEASE_ID="$(gh api "repos/${REPOSITORY}/releases" \
+              -f tag_name="${TAG}" \
+              -f name="Nextcloud Upload Tool ${TAG}" \
+              -F body=@"${RUNNER_TEMP}/release-notes.md" \
+              -F draft=true \
+              -F prerelease="${PRERELEASE}" \
+              --jq '.id')"
+            echo "Created draft release ${RELEASE_ID} for ${TAG}."
+          elif [[ "${STATE}" == "draft" ]]; then
+            gh api -X PATCH "repos/${REPOSITORY}/releases/${RELEASE_ID}" \
+              -f name="Nextcloud Upload Tool ${TAG}" \
+              -F body=@"${RUNNER_TEMP}/release-notes.md" \
+              -F prerelease="${PRERELEASE}" >/dev/null
+            echo "Updated existing draft release ${RELEASE_ID} for ${TAG}."
+          else
+            echo "::error title=Release ${TAG} is already published::Published releases are never modified. Release a new version instead."
+            exit 1
+          fi
+          echo "release_id=${RELEASE_ID}" >> "${GITHUB_OUTPUT}"
+
+  build-cli:
+    name: Build CLI (${{ matrix.target }})
+    needs: [version, draft-release]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            binary_name: nut
+            artifact_name: nut-aarch64-apple-darwin.tar.gz
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            binary_name: nut
+            artifact_name: nut-x86_64-apple-darwin.tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            binary_name: nut
+            artifact_name: nut-x86_64-unknown-linux-musl.tar.gz
+            use_cross: true
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            binary_name: nut
+            artifact_name: nut-aarch64-unknown-linux-musl.tar.gz
+            use_cross: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary_name: nut.exe
+            artifact_name: nut-x86_64-pc-windows-msvc.zip
+    env:
+      NUT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.use_cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Build static CLI binary (with cross)
+        if: matrix.use_cross
+        env:
+          CROSS_CONTAINER_OPTS: --env NUT_VERSION=${{ needs.version.outputs.version }}
+        run: cross build --release --target ${{ matrix.target }} -p nut
+
+      - name: Build CLI binary (standard)
+        if: "!matrix.use_cross"
+        run: cargo build --release --target ${{ matrix.target }} -p nut
+
+      - name: Verify the binary carries the release version
+        shell: bash
+        run: |
+          BIN="target/${{ matrix.target }}/release/${{ matrix.binary_name }}"
+          if ! grep -a -q -F "NextcloudUploadTool/${NUT_VERSION} (Rust)" "${BIN}"; then
+            echo "::error title=Version mismatch::${BIN} does not embed version ${NUT_VERSION}."
+            exit 1
+          fi
+          echo "${BIN} embeds version ${NUT_VERSION}."
+
+      - name: Package Unix binary
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p staging
+          cp target/${{ matrix.target }}/release/${{ matrix.binary_name }} staging/
+          cp README.md LICENSE staging/
+          tar -czf ${{ matrix.artifact_name }} -C staging .
+
+      - name: Package Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path staging
+          Copy-Item target/${{ matrix.target }}/release/${{ matrix.binary_name }} staging/
+          Copy-Item README.md, LICENSE staging/
+          Compress-Archive -Path staging/* -DestinationPath ${{ matrix.artifact_name }}
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_name }}
+          if-no-files-found: error
+
+  build-gui:
+    name: Build GUI (${{ matrix.platform }})
+    needs: [version, draft-release]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            os: macos-latest
+          - platform: Linux
+            os: ubuntu-latest
+          - platform: Windows
+            os: windows-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      NUT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Set GUI bundle version
+        shell: bash
+        run: |
+          echo "Setting GUI bundle version to ${NUT_VERSION}"
+          node -e '
+            const fs = require("fs");
+            const ver = process.argv[1];
+            for (const file of ["gui/package.json", "gui/src-tauri/tauri.conf.json"]) {
+              const data = JSON.parse(fs.readFileSync(file, "utf8"));
+              data.version = ver;
+              fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+            }
+            const cargoPath = "gui/src-tauri/Cargo.toml";
+            const cargo = fs.readFileSync(cargoPath, "utf8").replace(/^version = ".*"$/m, `version = "${ver}"`);
+            fs.writeFileSync(cargoPath, cargo);
+          ' "${NUT_VERSION}"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-gui
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev pkg-config rpm
+
+      - name: Install frontend dependencies (Yarn Berry)
+        working-directory: gui
+        run: yarn install --immutable
+
+      - name: Build Tauri GUI and upload bundles to the draft release
+        id: tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: "./gui"
+          releaseId: ${{ needs.draft-release.outputs.release_id }}
+
+      - name: Verify bundles carry the release version
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          echo "Built artifacts: ${ARTIFACT_PATHS}"
+          if ! grep -q -F "${NUT_VERSION}" <<<"${ARTIFACT_PATHS}"; then
+            echo "::error title=Version mismatch::No GUI bundle name contains version ${NUT_VERSION}."
+            exit 1
+          fi
+
+  finalize-draft:
+    name: Upload CLI Artifacts & Checksums to Draft
+    needs: [version, draft-release, build-cli, build-gui]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      RELEASE_ID: ${{ needs.draft-release.outputs.release_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload CLI archives to the draft release
+        shell: bash
+        run: .github/scripts/upload-release-assets.sh "${RELEASE_ID}" artifacts/*
+
+      - name: Generate and upload SHA256SUMS for every release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p all-assets
+          gh api --paginate "repos/${REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
+            --jq '.[] | select(.name != "SHA256SUMS") | "\(.id)\t\(.name)"' |
+          while IFS=$'\t' read -r id name; do
+            gh api -H "Accept: application/octet-stream" "repos/${REPOSITORY}/releases/assets/${id}" > "all-assets/${name}"
+          done
+          (cd all-assets && sha256sum -- * > ../SHA256SUMS)
+          cat SHA256SUMS
+          .github/scripts/upload-release-assets.sh "${RELEASE_ID}" SHA256SUMS
+          {
+            echo "### Draft release ready"
+            echo
+            echo "Run the **Release** workflow with tag \`${{ github.ref_name }}\` to publish it."
+            echo
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"

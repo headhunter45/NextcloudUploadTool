@@ -27,6 +27,7 @@ A fast, cross-platform CLI tool and desktop GUI application for uploading files 
 - 🖥️ **[GUI User Guide](docs/gui-guide.md)**: Walkthrough of the desktop app, drag-and-drop queue, retry mechanics, and account management.
 - 👥 **[Multi-Account Guide](docs/multi-account.md)**: Managing multiple servers, switching active defaults, and CLI/GUI token sharing.
 - 🏗️ **[Architecture & Developer Guide](docs/architecture.md)**: Workspace layout, WebDAV/OCS protocol implementation, and Tauri IPC bridge.
+- 🚀 **[Building & Releasing](docs/releasing.md)**: Tag-based versioning, CI draft releases, and the manual release workflow.
 
 ---
 

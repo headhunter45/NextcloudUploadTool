@@ -1,243 +1,209 @@
 name: Release
 
+# Publishes the draft GitHub release that CI (ci.yml) built for an existing v* tag.
+# Run it manually from the develop branch with the tag to release. It:
+#   1. validates the tag (format, not -dev, exists, the commit builds as that version),
+#   2. requires the "ci/gate" status to have passed on the tagged commit,
+#   3. requires a complete draft release for the tag (built by ci.yml),
+#   4. requires the commit to be on develop, fast-forwards main to it, and creates
+#      releases/vX.Y.Z from the tag,
+#   5. publishes the draft (no rebuild: the published files are the ones CI tested),
+#   6. deploys GitHub Pages with the released version.
+# Nothing changes on any branch or release until steps 1-3 pass.
 on:
-  push:
-    tags:
-      - 'v*'
-      - '!*-dev*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to release (e.g. v1.2.3). -dev tags are never released."
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Must match the commit status posted by the CI Merge Gate job in ci.yml.
+  CI_CHECK_CONTEXT: ci/gate
+
 jobs:
-  build-cli:
-    name: Build CLI (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            binary_name: nut
-            artifact_name: nut-aarch64-apple-darwin.tar.gz
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            binary_name: nut
-            artifact_name: nut-x86_64-apple-darwin.tar.gz
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            binary_name: nut
-            artifact_name: nut-x86_64-unknown-linux-musl.tar.gz
-            use_cross: true
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-musl
-            binary_name: nut
-            artifact_name: nut-aarch64-unknown-linux-musl.tar.gz
-            use_cross: true
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            binary_name: nut.exe
-            artifact_name: nut-x86_64-pc-windows-msvc.zip
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Resolve version from git tag
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            GIT_TAG="${GITHUB_REF_NAME}"
-          else
-            GIT_TAG="$(git -c versionsort.suffix=-dev tag --merged HEAD --list 'v*' --sort=-v:refname | head -n 1 || true)"
-          fi
-          if [ -n "${GIT_TAG}" ]; then
-            VERSION="${GIT_TAG#v}"
-          else
-            VERSION="0.1.0"
-          fi
-          echo "Resolved NUT_VERSION=${VERSION}"
-          echo "NUT_VERSION=${VERSION}" >> "${GITHUB_ENV}"
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install cross
-        if: matrix.use_cross
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cross
-
-      - name: Build static CLI binary (with cross)
-        if: matrix.use_cross
-        env:
-          CROSS_CONTAINER_OPTS: --env NUT_VERSION=${{ env.NUT_VERSION }}
-        run: cross build --release --target ${{ matrix.target }} -p nut
-
-      - name: Build CLI binary (standard)
-        if: "!matrix.use_cross"
-        run: cargo build --release --target ${{ matrix.target }} -p nut
-
-      - name: Package Unix binary
-        if: runner.os != 'Windows'
-        run: |
-          mkdir -p staging
-          cp target/${{ matrix.target }}/release/${{ matrix.binary_name }} staging/
-          cp README.md LICENSE staging/
-          tar -czf ${{ matrix.artifact_name }} -C staging .
-
-      - name: Package Windows binary
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path staging
-          Copy-Item target/${{ matrix.target }}/release/${{ matrix.binary_name }} staging/
-          Copy-Item README.md, LICENSE staging/
-          Compress-Archive -Path staging/* -DestinationPath ${{ matrix.artifact_name }}
-
-      - name: Upload CLI Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_name }}
-
-  build-gui:
-    name: Build GUI (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macOS
-            os: macos-latest
-          - platform: Linux
-            os: ubuntu-latest
-          - platform: Windows
-            os: windows-latest
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js & Corepack (Yarn Berry)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Sync GUI version from git tag
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            GIT_TAG="${GITHUB_REF_NAME}"
-          else
-            GIT_TAG="$(git -c versionsort.suffix=-dev tag --merged HEAD --list 'v*' --sort=-v:refname | head -n 1 || true)"
-          fi
-          if [ -n "${GIT_TAG}" ]; then
-            RAW_VERSION="${GIT_TAG#v}"
-          else
-            RAW_VERSION="0.1.0"
-          fi
-          BUNDLE_VERSION="${RAW_VERSION%-dev}"
-          echo "NUT_VERSION=${RAW_VERSION}" >> "${GITHUB_ENV}"
-          echo "Syncing GUI version to ${BUNDLE_VERSION} (NUT_VERSION=${RAW_VERSION})"
-          node -e '
-            const fs = require("fs");
-            const ver = process.argv[1];
-            for (const file of ["gui/package.json", "gui/src-tauri/tauri.conf.json"]) {
-              const data = JSON.parse(fs.readFileSync(file, "utf8"));
-              data.version = ver;
-              fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
-            }
-            const cargoPath = "gui/src-tauri/Cargo.toml";
-            const cargo = fs.readFileSync(cargoPath, "utf8").replace(/^version = ".*"$/m, `version = "${ver}"`);
-            fs.writeFileSync(cargoPath, cargo);
-          ' "${BUNDLE_VERSION}"
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev pkg-config rpm
-
-      - name: Install frontend dependencies (Yarn Berry)
-        working-directory: gui
-        run: yarn install --immutable
-
-      - name: Read CHANGELOG.md
-        id: changelog
-        shell: bash
-        run: |
-          if [ -f CHANGELOG.md ] && [ -s CHANGELOG.md ]; then
-            {
-              echo "body<<CHANGELOG_EOF"
-              cat CHANGELOG.md
-              echo "CHANGELOG_EOF"
-            } >> "${GITHUB_OUTPUT}"
-          else
-            echo "body=See release notes for changes." >> "${GITHUB_OUTPUT}"
-          fi
-
-      - name: Build Tauri GUI
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: "./gui"
-          tagName: ${{ github.ref_name }}
-          releaseName: "Nextcloud Upload Tool ${{ github.ref_name }}"
-          releaseBody: ${{ steps.changelog.outputs.body }}
-          releaseDraft: true
-          prerelease: false
-
-  publish-release:
-    name: Publish Release & Checksums
-    needs: [build-cli, build-gui]
+  prepare:
+    name: Validate Tag & Prepare Branches
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+      version: ${{ steps.validate.outputs.version }}
+      prerelease: ${{ steps.validate.outputs.prerelease }}
+      release_id: ${{ steps.draft.outputs.release_id }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download all CLI artifacts
-        uses: actions/download-artifact@v4
         with:
-          path: artifacts
-          merge-multiple: true
+          fetch-depth: 0
 
-      - name: Generate Checksums
+      - name: Configure Git identity
         run: |
-          cd artifacts
-          find . -maxdepth 1 -type f \( -name "*.tar.gz" -o -name "*.zip" \) -exec sha256sum {} + > SHA256SUMS
-          cat SHA256SUMS
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Upload Checksums to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-dev')
-        uses: softprops/action-gh-release@v2
-        with:
-          body_path: CHANGELOG.md
-          files: |
-            artifacts/**/*
-            artifacts/SHA256SUMS
-          draft: false
-          prerelease: false
+      - name: Validate tag
+        id: validate
+        env:
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error title=Cannot release ${TAG}::$1"
+            printf '### Release refused: %s\n\n%s\n' "${TAG}" "$1" >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+          if [[ "${GITHUB_REF}" != "refs/heads/develop" ]]; then
+            fail "Run this workflow from the develop branch (it was started from ${GITHUB_REF}). The github-pages environment only accepts deployments from develop."
+          fi
+          git fetch origin --tags --force
+
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            fail "'${TAG}' is not a release tag. Tags look like v1.2.3 (or v1.2.3-rc1)."
+          fi
+          if [[ "${TAG}" == *-dev ]]; then
+            fail "'${TAG}' is a development tag; -dev versions are never released."
+          fi
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            fail "Tag '${TAG}' does not exist. Create it on a commit that is on develop and push it first."
+          fi
+
+          COMMIT="$(git rev-list -n 1 "${TAG}")"
+          COMPUTED="$(scripts/compute-version.sh "${COMMIT}")"
+          if [[ "${COMPUTED}" != "${TAG#v}" ]]; then
+            fail "Commit ${COMMIT:0:12} builds as version ${COMPUTED}, not ${TAG#v}, because it carries another release tag (scripts/compute-version.sh prefers the greatest unsuffixed tag). Release v${COMPUTED} instead, or remove the extra tag."
+          fi
+
+          PRERELEASE=false
+          if [[ "${TAG}" == *-* ]]; then PRERELEASE=true; fi
+          echo "Releasing ${TAG} from commit ${COMMIT}"
+          {
+            echo "tag=${TAG}"
+            echo "version=${TAG#v}"
+            echo "commit=${COMMIT}"
+            echo "prerelease=${PRERELEASE}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Require a passing CI build for the tagged commit
+        env:
+          SHA: ${{ steps.validate.outputs.commit }}
+          LABEL: ${{ steps.validate.outputs.tag }}
+          CHECK_CONTEXT: ${{ env.CI_CHECK_CONTEXT }}
+        run: .github/scripts/require-passing-build.sh
+
+      - name: Require a complete draft release
+        id: draft
+        env:
+          TAG: ${{ steps.validate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error title=Cannot release ${TAG}::$1"
+            printf '### Release refused: %s\n\n%s\n' "${TAG}" "$1" >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+          read -r RELEASE_ID STATE <<<"$(.github/scripts/release-info.sh) "
+          if [[ "${RELEASE_ID}" == "none" ]]; then
+            fail "No draft release exists for ${TAG}. Pushing the tag makes CI build one; wait for the CI run for ${TAG} to finish (or re-run it), then run this release again."
+          fi
+          if [[ "${STATE}" == "published" ]]; then
+            fail "Release ${TAG} is already published."
+          fi
+          ASSETS="$(gh api --paginate "repos/${REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[].name')"
+          if ! grep -qx "SHA256SUMS" <<<"${ASSETS}"; then
+            fail "The draft release for ${TAG} is incomplete (no SHA256SUMS yet). Wait for the CI run for ${TAG} to finish, or re-run its failed jobs, then run this release again."
+          fi
+          echo "Draft release ${RELEASE_ID} has $(wc -l <<<"${ASSETS}" | tr -d ' ') assets:"
+          echo "${ASSETS}"
+          echo "release_id=${RELEASE_ID}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify develop, fast-forward main, create release branch
+        env:
+          TAG: ${{ steps.validate.outputs.tag }}
+          COMMIT: ${{ steps.validate.outputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error title=Cannot release ${TAG}::$1"
+            printf '### Release refused: %s\n\n%s\n' "${TAG}" "$1" >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+          git fetch origin develop main
+
+          if ! git merge-base --is-ancestor "${COMMIT}" origin/develop; then
+            fail "Tag ${TAG} (commit ${COMMIT:0:12}) is not on develop. Merge it into develop, then run this release again."
+          fi
+          echo "Tag ${TAG} is on develop."
+
+          if git merge-base --is-ancestor "${COMMIT}" origin/main; then
+            echo "Tag ${TAG} is already on main."
+          else
+            git checkout -q -B main origin/main
+            if ! git merge --ff-only "${COMMIT}"; then
+              fail "main cannot be fast-forwarded to ${TAG}; main has commits that are not on develop. Merge main into develop, tag again, and re-run."
+            fi
+            git push origin main
+            echo "Fast-forwarded main to ${TAG}."
+          fi
+
+          RELEASE_BRANCH="releases/${TAG}"
+          REMOTE_SHA="$(git ls-remote --heads origin "${RELEASE_BRANCH}" | cut -f1)"
+          if [[ -z "${REMOTE_SHA}" ]]; then
+            git push origin "${COMMIT}:refs/heads/${RELEASE_BRANCH}"
+            echo "Created ${RELEASE_BRANCH} at ${COMMIT:0:12}."
+          elif [[ "${REMOTE_SHA}" == "${COMMIT}" ]]; then
+            echo "${RELEASE_BRANCH} already points at ${TAG}."
+          else
+            fail "${RELEASE_BRANCH} already exists at ${REMOTE_SHA:0:12}, not at ${TAG} (${COMMIT:0:12}). Reset or delete it, then run this release again."
+          fi
+
+  publish:
+    name: Publish GitHub Release
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+    steps:
+      - name: Publish the draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAKE_LATEST=true
+          if [[ "${PRERELEASE}" == "true" ]]; then MAKE_LATEST=false; fi
+          URL="$(gh api -X PATCH "repos/${REPOSITORY}/releases/${RELEASE_ID}" \
+            -F draft=false \
+            -F prerelease="${PRERELEASE}" \
+            -f make_latest="${MAKE_LATEST}" \
+            --jq '.html_url')"
+          echo "Published ${TAG}: ${URL}"
+          printf '### Released %s\n\n%s\n' "${TAG}" "${URL}" >> "${GITHUB_STEP_SUMMARY}"
+
+  deploy-pages:
+    name: Deploy GitHub Pages
+    needs: [prepare, publish]
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}

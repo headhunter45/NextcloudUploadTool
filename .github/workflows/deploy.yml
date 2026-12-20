@@ -1,12 +1,20 @@
 name: Deploy GitHub Pages
 
+# Deploys the website on pushes to develop (documentation changes), when release.yml
+# calls it after publishing a release, or manually. The github-pages environment only
+# accepts deployments from develop, which is why there is no tag trigger: release.yml
+# runs from develop and calls this workflow instead.
 on:
   push:
     branches:
       - develop
-    tags:
-      - 'v*'
-      - '!*-dev*'
+  workflow_call:
+    inputs:
+      version:
+        description: 'Released version (e.g. 1.2.3) whose download links the site should show.'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       version:
@@ -52,14 +60,14 @@ jobs:
       - name: Resolve Latest Release Version & Metadata
         id: resolve_version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
 
           VERSION=""
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-          elif [[ "${GITHUB_REF:-}" =~ ^refs/tags/v[0-9] ]] && [[ "${GITHUB_REF_NAME:-}" != *-dev* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
           else
             LATEST_RELEASE_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' 2>/dev/null || true)"
             if [ -n "${LATEST_RELEASE_TAG}" ] && [[ "${LATEST_RELEASE_TAG}" != "null" ]] && [[ "${LATEST_RELEASE_TAG}" != *-dev* ]]; then
