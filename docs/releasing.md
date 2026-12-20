@@ -61,7 +61,7 @@ CI checkouts need full history (`fetch-depth: 0`) so the tags are available; the
 ## 4. How to Release
 
 1. **Write the release notes** in `CHANGELOG.md` and make sure the header names the version you are about to release.
-2. **Merge into `develop`** and wait for CI to pass on that commit.
+2. **Merge into `develop`** (rebase or squash, since `develop` requires linear history) and wait for CI to pass on that commit.
 3. **Tag the commit on `develop` and push the tag:**
    ```bash
    git tag -a v0.2.1 -m "v0.2.1"
@@ -69,7 +69,7 @@ CI checkouts need full history (`fetch-depth: 0`) so the tags are available; the
    ```
    CI runs for the tag, usually skipping the tests that already passed on `develop`, and builds the draft release. When it finishes, the run summary lists the draft's checksums.
 4. **Check the draft** on the GitHub Releases page if you like.
-5. **Publish:** go to **Actions → Release → Run workflow**, choose the `develop` branch, enter the tag (`v0.2.1`), and run it. The workflow:
+5. **Publish:** go to **Actions → Release → Run workflow**, choose the `develop` branch (not the tag), enter the tag (`v0.2.1`), and run it. The workflow:
    - refuses tags that don't look like `vX.Y.Z[-suffix]`, `-dev` tags, missing tags, and tags whose commit would build as another version
    - refuses commits without a successful `ci/gate` status
    - refuses if there is no complete draft release (one with `SHA256SUMS`)
@@ -91,15 +91,18 @@ CI checkouts need full history (`fetch-depth: 0`) so the tags are available; the
 
 The workflows rely on these GitHub settings:
 
-- **Actions → General → Workflow permissions:** "Read and write permissions", so workflows can create releases, post commit statuses, and push `main` and release branches.
+- **Actions → General → Workflow permissions:** the default ("Read repository contents") is fine. Each workflow asks for the permissions it needs in its `permissions:` block (`contents: write` to create releases and push `main` and release branches, `statuses: write` for the CI statuses, `pages: write` and `id-token: write` for Pages), and that overrides the default.
 - **Environments → github-pages → Deployment branches and tags:** allow `develop`. Releases deploy through `release.yml` running on `develop`, so no tag rule is needed.
 - **Pages → Source:** GitHub Actions.
-- **Branch protection / rulesets (recommended):** require the `ci/gate` status on `develop` and `main`. If `main` is protected against direct pushes, allow GitHub Actions to bypass the rule, or `release.yml` cannot fast-forward it.
+- **Rulesets on `main` and `develop`:** `release.yml` pushes `main` with the workflow token, so it must only ever need a fast-forward. Rules that block deletion, force pushes (non-fast-forward), and non-linear history are compatible. A rule that blocks direct pushes to `main` or requires pull requests is not, unless GitHub Actions can bypass it, and giving Actions a bypass lets every workflow skip every rule in that ruleset. Because `develop` requires linear history, merge pull requests with **Rebase and merge** or **Squash and merge**.
+- **Release branches (`releases/*`):** the workflow token must be able to **create** them. Don't include them in a ruleset with a branch-creation rule that only admins can bypass. To protect release branches once they exist, use a separate ruleset with only deletion and non-fast-forward rules.
+- **Required status check (recommended):** require the `ci/gate` status on pull requests into `develop` and `main`.
 
 ---
 
 ## 6. Troubleshooting
 
+- **The Release workflow cannot push `main` or create `releases/vX.Y.Z` ("refusing to allow", "rule violations").** A ruleset blocks the workflow token; see [Repository Settings](#5-repository-settings). Fix the ruleset, or push the branch yourself as an admin (`git push origin vX.Y.Z:refs/heads/releases/vX.Y.Z`); the workflow accepts a release branch that already points at the tag.
 - **"Tag vX.Y.Z is not allowed to deploy to github-pages due to environment protection rules."** A Pages deploy was started from a tag. Deploys now come from `release.yml`, which must be run from `develop`.
 - **The Release workflow says there is no draft, or the draft is incomplete.** The CI run for the tag hasn't finished, or one of its build jobs failed. Re-run the failed jobs in that CI run; they update the existing draft.
 - **"Commit … builds as version A, not B."** The tagged commit carries another, greater release tag. Release that version, or delete the extra tag.
