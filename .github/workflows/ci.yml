@@ -410,7 +410,8 @@ jobs:
         shell: bash
         run: |
           BIN="target/${{ matrix.target }}/release/${{ matrix.binary_name }}"
-          if ! grep -a -q -F "NextcloudUploadTool/${NUT_VERSION} (Rust)" "${BIN}"; then
+          # nextcloud_client::VERSION_MARKER, kept contiguous by the CLI via black_box.
+          if ! grep -a -q -F "NUT_VERSION_MARKER=${NUT_VERSION};" "${BIN}"; then
             echo "::error title=Version mismatch::${BIN} does not embed version ${NUT_VERSION}."
             exit 1
           fi

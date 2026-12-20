@@ -203,6 +203,10 @@ struct UploadRecord {
 
 #[tokio::main]
 async fn main() {
+    // Keep the version marker in the binary as one contiguous string so release CI can
+    // verify the embedded version (see `nextcloud_client::VERSION_MARKER`).
+    std::hint::black_box(nextcloud_client::VERSION_MARKER);
+
     let cli = Cli::parse();
 
     let result = match cli.command {

@@ -11,9 +11,17 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
 /// body data has been sent (or, after the body is sent, no response received) for this long.
 pub const DEFAULT_UPLOAD_STALL_TIMEOUT_SECS: u64 = 120;
 
-/// Application version resolved at compile time from the greatest ancestor `v*` git tag
-/// (falling back to `CARGO_PKG_VERSION`).
+/// Application version resolved at compile time by `scripts/compute-version.sh` (or the
+/// `NUT_VERSION` environment variable), falling back to `CARGO_PKG_VERSION`.
 pub const VERSION: &str = env!("NUT_VERSION");
+
+/// Marker string that release CI searches for in built binaries to confirm they carry the
+/// expected version without running them (they may be built for another architecture).
+///
+/// Binaries must keep it as one contiguous string by passing it through
+/// [`std::hint::black_box`]; otherwise the compiler may inline short constants as
+/// immediate values split across instructions (as x86_64 does), and a byte search fails.
+pub const VERSION_MARKER: &str = concat!("NUT_VERSION_MARKER=", env!("NUT_VERSION"), ";");
 
 /// Default User-Agent header string.
 pub const DEFAULT_USER_AGENT: &str = concat!("NextcloudUploadTool/", env!("NUT_VERSION"), " (Rust)");
