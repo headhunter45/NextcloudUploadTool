@@ -87,6 +87,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
+| [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Pending     | Bug         |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -1064,6 +1065,7 @@ Create a `mobile_ffi` crate that exposes the client and sync engine to Kotlin (a
 **Dependencies:**
 
 - NUT-036
+- NUT-052
 
 
 <a id="nut-040" class="task" data-status="pending" data-task-type="foundation"></a>
@@ -1268,6 +1270,7 @@ An ad-free Android app that maps device folders to Nextcloud folders and keeps t
 - NUT-044
 - NUT-045
 - NUT-046
+- NUT-052
 
 
 <a id="nut-048" class="task" data-status="done" data-task-type="chore"></a>
@@ -1374,6 +1377,39 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 **Dependencies:**
 
 - NUT-047
+
+
+<a id="nut-052" class="task" data-status="pending" data-task-type="bug"></a>
+
+### Detect Same-Second Server Changes with Checksums
+
+**ID:** NUT-052  
+**Status:** Pending  
+**Type:** Bug
+
+**Description:**  
+Nextcloud can keep a file's ETag when the file is overwritten within the same second, even when its size and content change (measured on Nextcloud 35.0.4: 10/10 immediate overwrites, 8/10 with a different `X-OC-MTime`, 0/5 when the writes were 1.1 s apart). The cause is `lib/private/Files/Cache/Scanner.php`, which reuses the cached ETag when the whole-second storage mtime is unchanged. The planner also treats two files with the same size and modification time as identical, so a same-size edit on both sides in the same second is missed (seen while writing the NUT-038 integration test).
+
+Close the gap with SHA1 checksums. Nextcloud stores an `OC-Checksum` header sent with an upload and returns it as `oc:checksums` in `PROPFIND` and as `OC-Checksum` on `GET`. It never verifies it, it clears it when a client overwrites the file without one, it keeps it across moves and renames, and it stores one sent on the final `MOVE` of a chunked upload. `PROPPATCH` on `oc:checksums` is forbidden, so a checksum can only be set by uploading. No custom `nut:checksum` property is needed.
+
+The state database keeps two separate things per file: the server's checksum exactly as last seen (the full `oc:checksums` value, whatever algorithms it lists, or none), and our own SHA1 of the local content. Server changes are found by comparing the server's current checksum with the recorded server checksum, never with our local SHA1. So a file downloaded without a checksum is recorded as "server had none", and it only counts as changed if a checksum later appears; a file whose checksum was uploaded by another client (wrong, or another algorithm) only counts as changed if that value changes. A changed checksum means the server side changed. The planner handles it as a server change (download, or a conflict if the local file also changed), never as a reason to upload. Local changes are still found from the local size and modification time (and the stored SHA1). What stays open: files never uploaded with a checksum, overwritten twice in the same second by a client that sends none, with the size unchanged.
+
+**Requirements:**
+
+- [ ] Every upload sends `OC-Checksum: SHA1:<hex>`: single `PUT` uploads hash the file first; chunked uploads hash the bytes as they are sent and send the checksum on the final `MOVE`, so large files are read once and the checksum always matches the bytes uploaded
+- [ ] Folder listings request `oc:checksums` and expose the SHA1 (if any) on remote entries; downloads read the `OC-Checksum` header
+- [ ] The state database records, per file, the server's size and its checksum string exactly as returned (all algorithms, or none) alongside the ETag, and separately our content SHA1 together with the local size and modification time it was computed for; after an upload the recorded server checksum is the `SHA1:` value we sent, after a download it is whatever the server returned (possibly none) while our SHA1 is computed from the downloaded bytes; bump the schema version and migrate existing databases (existing rows get "server checksum unknown", which is filled in from the next listing without counting as a change)
+- [ ] Hashes come for free during uploads and downloads and are reused while the local size and modification time are unchanged; unchanged files are never re-read
+- [ ] The planner counts a server file as unchanged only if its ETag, size and checksum string all match what the database recorded for the server; our local SHA1 is never compared with the recorded server checksum for this (a downloaded file without a checksum stays unchanged while its ETag and size match and it still has none, and is never re-uploaded because of it)
+- [ ] When both sides changed and the sizes match, hash the local file (or reuse its stored hash) and compare it with the server's current `SHA1:` checksum: equal means in sync and only the state is recorded; different means a conflict; if the server has no SHA1 (none, or only other algorithms) the contents can't be compared without downloading, so it is a conflict
+- [ ] Optionally, a local file whose modification time changed but whose size and stored hash still match is not re-uploaded
+- [ ] Unit tests for the planner rules and the migration; an integration test on the real server that overwrites a synced file in the same second with the same ETag and confirms the change is detected
+- [ ] Update `docs/cli-reference.md` (how changes are detected) and CHANGELOG.md
+
+**Dependencies:**
+
+- NUT-036
+- NUT-038
 
 ---
 
