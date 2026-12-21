@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Pending     | Foundation  |
 | [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Pending     | Feature     |
 | [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
@@ -123,6 +122,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-027](#nut-027) | Configure GitHub Pages Deployment Workflow on develop Branch Updates       | Done   | Chore       |
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
+| [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -815,12 +815,12 @@ Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCO
 - NUT-028
 
 
-<a id="nut-030" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-030" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Make nextcloud_client Portable to Mobile Targets
 
 **ID:** NUT-030  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -828,12 +828,12 @@ Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCO
 
 **Requirements:**
 
-- [ ] Introduce a `SecretStore` trait (get/set/delete secret by key); keep the current keyring + file fallback as the default desktop implementation
-- [ ] Allow callers to inject the config/data directory instead of always resolving it via `dirs`
-- [ ] Split Login Flow v2 so the library returns the login URL and polls, leaving browser launching to the caller (CLI/GUI keep their current behavior)
-- [ ] Add a `rustls` TLS feature and use it for mobile targets (desktop default may stay on native-tls)
-- [ ] Gate desktop-only dependencies (`keyring`, `open`, `dirs`) behind a default `desktop` feature
-- [ ] Verify `cargo build -p nextcloud_client --no-default-features --features rustls` succeeds for `aarch64-linux-android` (via `cargo-ndk`)
+- [x] Introduce a `SecretStore` trait (get/set/delete secret by key); keep the current keyring + file fallback as the default desktop implementation
+- [x] Allow callers to inject the config/data directory instead of always resolving it via `dirs`
+- [x] Split Login Flow v2 so the library returns the login URL and polls, leaving browser launching to the caller (CLI/GUI keep their current behavior)
+- [x] Add a `rustls` TLS feature and use it for mobile targets (desktop default may stay on native-tls)
+- [x] Gate desktop-only dependencies (`keyring`, `open`, `dirs`) behind a default `desktop` feature
+- [x] Verify `cargo build -p nextcloud_client --no-default-features --features rustls` succeeds for `aarch64-linux-android` (via `cargo-ndk`)
 
 **Dependencies:**
 

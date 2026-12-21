@@ -19,4 +19,5 @@
 
 ## Changed
 
+- **The `nextcloud_client` library now builds for Android.** Account storage takes a config directory and a pluggable secret store (`AccountStore`, `SecretStore`), login no longer opens a browser from inside the library, and a `rustls` feature replaces OpenSSL on mobile targets. Desktop keyring, config-directory and browser support moved behind a default `desktop` feature, so the CLI and desktop app behave as before.
 - **The Homebrew cask is Apple Silicon only**, matching the desktop builds that are published. Intel Macs can still install the `nut` CLI.
