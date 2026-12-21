@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Pending     | Foundation  |
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Pending     | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Done   | Feature     |
+| [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Done   | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
@@ -995,12 +995,12 @@ Apply a sync plan against the server and the local filesystem safely: one failin
 - NUT-035
 
 
-<a id="nut-037" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-037" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Add Sync Engine Integration Scenario Tests
 
 **ID:** NUT-037  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1008,10 +1008,10 @@ Most real sync bugs show up only end-to-end. Build a scenario suite that runs th
 
 **Requirements:**
 
-- [ ] Scenarios: initial sync each direction, edits on one side, edits on both sides (conflict), delete vs. edit, delete propagation on/off, nested folder create/delete, non-ASCII and space-containing names
-- [ ] Scenarios: interrupted run followed by a resumed run, and a large file that uses chunked upload
-- [ ] Verify the second run after any successful sync plans zero actions (idempotence)
-- [ ] Run the suite in CI next to the existing integration tests
+- [x] Scenarios: initial sync each direction, edits on one side, edits on both sides (conflict), delete vs. edit, delete propagation on/off, nested folder create/delete, non-ASCII and space-containing names
+- [x] Scenarios: interrupted run followed by a resumed run, and a large file that uses chunked upload
+- [x] Verify the second run after any successful sync plans zero actions (idempotence)
+- [x] Run the suite in CI next to the existing integration tests
 
 **Dependencies:**
 
@@ -1388,7 +1388,7 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 **Type:** Bug
 
 **Description:**  
-Nextcloud can keep a file's ETag when the file is overwritten within the same second, even when its size and content change (measured on Nextcloud 35.0.4: 10/10 immediate overwrites, 8/10 with a different `X-OC-MTime`, 0/5 when the writes were 1.1 s apart). The cause is `lib/private/Files/Cache/Scanner.php`, which reuses the cached ETag when the whole-second storage mtime is unchanged. The planner also treats two files with the same size and modification time as identical, so a same-size edit on both sides in the same second is missed (seen while writing the NUT-038 integration test).
+Nextcloud can keep a file's ETag when the file is overwritten within the same second, even when its size and content change (measured on Nextcloud 35.0.4: 10/10 immediate overwrites, 8/10 with a different `X-OC-MTime`, 0/5 when the writes were 1.1 s apart). The cause is `lib/private/Files/Cache/Scanner.php`, which reuses the cached ETag when the whole-second storage mtime is unchanged. The planner also treats two files with the same size and modification time as identical, so a same-size edit on both sides in the same second is missed (seen while writing the NUT-038 integration test). The planner also compares only the ETag for server files, not their size: the NUT-037 scenarios showed a server edit from 6 to 14 bytes, made in the same second as the previous upload, being missed and never picked up by later runs. Those scenarios currently wait just over a second before overwriting a server file; remove that wait in `remote_put` once this is fixed.
 
 Close the gap with SHA1 checksums. Nextcloud stores an `OC-Checksum` header sent with an upload and returns it as `oc:checksums` in `PROPFIND` and as `OC-Checksum` on `GET`. It never verifies it, it clears it when a client overwrites the file without one, it keeps it across moves and renames, and it stores one sent on the final `MOVE` of a chunked upload. `PROPPATCH` on `oc:checksums` is forbidden, so a checksum can only be set by uploading. No custom `nut:checksum` property is needed.
 

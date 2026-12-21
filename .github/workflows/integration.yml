@@ -6,6 +6,7 @@ on:
     branches: ["main", "staging", "develop"]
     paths:
       - "nextcloud_client/**"
+      - "nextcloud_sync/**"
       - "cli/**"
       - "docker-compose.test.yml"
       - "scripts/test-server-up.sh"
