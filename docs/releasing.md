@@ -2,6 +2,8 @@
 
 This document describes how versions are computed, how CI builds release artifacts, and how a release is published. The workflows live in [`.github/workflows/`](../.github/workflows/).
 
+To set up the same system in another repository, give an agent the [release system setup template](templates/release-system-setup.md).
+
 ---
 
 ## 1. Overview

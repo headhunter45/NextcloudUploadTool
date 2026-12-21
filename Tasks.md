@@ -94,7 +94,6 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
-| [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Pending     | Chore       |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -125,6 +124,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
+| [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
 
 ---
@@ -1299,12 +1299,12 @@ Today a `v*` tag push immediately builds and publishes a public GitHub release, 
 - NUT-027
 
 
-<a id="nut-049" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-049" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Create Agent-Ready Template for the Draft-Then-Publish Release System
 
 **ID:** NUT-049  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1312,15 +1312,15 @@ Package the build and release system from NUT-048 as a template that another AI 
 
 **Requirements:**
 
-- [ ] Add the template at `docs/templates/release-system-setup.md`, written as instructions to an agent: goal, prerequisites, ordered setup steps, and a definition of done
-- [ ] Describe the model: tag-derived versions, CI on branches, PRs, and tags; release tags produce a draft release from CI-built artifacts; a manual Release workflow validates the tag, requires passing CI, fast-forwards `main`, creates `releases/vX.Y.Z`, publishes the draft, then runs downstream publish steps (e.g. GitHub Pages)
-- [ ] Reference the reference workflow files (`ci.yml`, `release.yml`, `deploy.yml`) by URL under `https://github.com/headhunter45/NextcloudUploadTool/tree/develop/.github/workflows` instead of embedding them, and say which parts are project-specific (build matrix, toolchains, artifact names) and which are generic (tag validation, CI check, branch handling, draft promotion)
-- [ ] Include or link the portable scripts (`compute-version.sh`, `changelog.sh`, and the CI-check helper), with their contracts: inputs, outputs, exit codes, versioning rules, and changelog format
-- [ ] List the placeholders and decisions to resolve: default and integration branches, release branch prefix, the required CI check name, artifact list, prerelease suffix rules, extra publish targets, and whether to promote drafts or rebuild
-- [ ] List the GitHub settings the workflows depend on: required status checks or rulesets on `main`/`develop`, workflow permissions, the `github-pages` environment's deployment branch rules, Pages source set to GitHub Actions, and any secrets for extra publish targets
-- [ ] Include a verification checklist: a `-dev` tag creates no release; a release tag creates a draft with every artifact and the changelog notes; the Release workflow refuses an untested commit and a commit not on `develop`; a valid release publishes, moves branches, and deploys Pages
-- [ ] Include an adaptation section for non-Rust projects (where the version is injected into the build, and where artifacts come from), and a short troubleshooting section (e.g. the environment protection rejection for tag-triggered Pages deploys)
-- [ ] Link the template from the release process documentation added in NUT-048
+- [x] Add the template at `docs/templates/release-system-setup.md`, written as instructions to an agent: goal, prerequisites, ordered setup steps, and a definition of done
+- [x] Describe the model: tag-derived versions, CI on branches, PRs, and tags; release tags produce a draft release from CI-built artifacts; a manual Release workflow validates the tag, requires passing CI, fast-forwards `main`, creates `releases/vX.Y.Z`, publishes the draft, then runs downstream publish steps (e.g. GitHub Pages)
+- [x] Reference the reference workflow files (`ci.yml`, `release.yml`, `deploy.yml`) by URL under `https://github.com/headhunter45/NextcloudUploadTool/tree/develop/.github/workflows` instead of embedding them, and say which parts are project-specific (build matrix, toolchains, artifact names) and which are generic (tag validation, CI check, branch handling, draft promotion)
+- [x] Include or link the portable scripts (`compute-version.sh`, `changelog.sh`, and the CI-check helper), with their contracts: inputs, outputs, exit codes, versioning rules, and changelog format
+- [x] List the placeholders and decisions to resolve: default and integration branches, release branch prefix, the required CI check name, artifact list, prerelease suffix rules, extra publish targets, and whether to promote drafts or rebuild
+- [x] List the GitHub settings the workflows depend on: required status checks or rulesets on `main`/`develop`, workflow permissions, the `github-pages` environment's deployment branch rules, Pages source set to GitHub Actions, and any secrets for extra publish targets
+- [x] Include a verification checklist: a `-dev` tag creates no release; a release tag creates a draft with every artifact and the changelog notes; the Release workflow refuses an untested commit and a commit not on `develop`; a valid release publishes, moves branches, and deploys Pages
+- [x] Include an adaptation section for non-Rust projects (where the version is injected into the build, and where artifacts come from), and a short troubleshooting section (e.g. the environment protection rejection for tag-triggered Pages deploys)
+- [x] Link the template from the release process documentation added in NUT-048
 
 **Dependencies:**
 
