@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Pending     | Feature     |
@@ -121,6 +120,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
 | [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
 | [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Done   | Feature     |
+| [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Done   | Feature     |
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
@@ -890,12 +890,12 @@ The library can currently only build public share download URLs. Download-only a
 - NUT-028
 
 
-<a id="nut-033" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-033" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Remote File Operations for Sync
 
 **ID:** NUT-033  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -903,12 +903,12 @@ Add the remaining WebDAV operations the sync engine needs, and make uploads repo
 
 **Requirements:**
 
-- [ ] `delete(remote_path)` for files and folders (`DELETE`), treating 404 as success
-- [ ] `move_item` / `rename` via `MOVE` with an `Overwrite` option
-- [ ] Optional `If-Match` (ETag) precondition on uploads so a remote change made after planning is detected (412) rather than overwritten
-- [ ] Send `X-OC-MTime` on uploads (single `PUT` and the chunked `MOVE`) to preserve the local modification time
-- [ ] Return `OC-ETag` / `OC-FileId` from uploads in `UploadResult`
-- [ ] Tests for each operation, including the 412 precondition failure
+- [x] `delete(remote_path)` for files and folders (`DELETE`), treating 404 as success
+- [x] `move_item` / `rename` via `MOVE` with an `Overwrite` option
+- [x] Optional `If-Match` (ETag) precondition on uploads so a remote change made after planning is detected (412) rather than overwritten
+- [x] Send `X-OC-MTime` on uploads (single `PUT` and the chunked `MOVE`) to preserve the local modification time
+- [x] Return `OC-ETag` / `OC-FileId` from uploads in `UploadResult`
+- [x] Tests for each operation, including the 412 precondition failure
 
 **Dependencies:**
 

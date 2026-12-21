@@ -16,6 +16,7 @@
 
 ## Added
 
+- **Remote file operations for sync.** The client library can delete, move and rename files and folders on your Nextcloud. Moves never overwrite unless asked, and deleting something already gone is not an error. Uploads can be made conditional, "only if the server's copy is still the version I saw" or "only if nothing is there yet", so a file changed on the server after a sync was planned is detected instead of overwritten. Uploads report the stored file's ETag and file id.
 - **Resumable downloads.** The client library can download files from your Nextcloud with your account. A download goes to a temporary file and replaces the destination only once complete, an interrupted download picks up where it stopped on the next try, and if the file changed on the server in the meantime it starts over instead of mixing old and new data. Slow but steady transfers are never cut off; only one that stops receiving data fails.
 - **Sync planner.** The sync engine can now compare the local folder, the server and the last-synced state and produce an itemized plan of uploads, downloads, folder creations, deletions and conflicts for each sync mode (upload-only, download-only, two-way and the two mirror modes) and delete policy. Files changed on both sides become conflicts resolved by the pair's policy (keep both, local wins, remote wins, newest wins, or defer) instead of one side silently winning. This is what `nut sync --dry-run` will show.
 - **Sync engine foundations.** A new `nextcloud_sync` crate, shared by the upcoming `nut sync` command and the Android app, defines folder pairs (sync mode, delete and conflict policies, filters), a local file system abstraction with atomic writes, a SQLite database that remembers what each file looked like at the last sync, and rsync-style include/exclude rules that skip temporary and partial files by default.
@@ -24,5 +25,6 @@
 
 ## Changed
 
+- **Uploaded files keep their original modification time.** `nut` and the desktop app now tell Nextcloud each file's local modification time, so uploads show when the file was last changed instead of when it was uploaded, as Nextcloud's own clients and web uploads do. Uploads from standard input are unchanged.
 - **The `nextcloud_client` library now builds for Android.** Account storage takes a config directory and a pluggable secret store (`AccountStore`, `SecretStore`), login no longer opens a browser from inside the library, and a `rustls` feature replaces OpenSSL on mobile targets. Desktop keyring, config-directory and browser support moved behind a default `desktop` feature, so the CLI and desktop app behave as before.
 - **The Homebrew cask is Apple Silicon only**, matching the desktop builds that are published. Intel Macs can still install the `nut` CLI.

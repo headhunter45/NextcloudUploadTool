@@ -199,8 +199,15 @@ impl NextcloudClient {
         options: &UploadOptions,
         progress: Option<ProgressCallback>,
     ) -> Result<UploadResult> {
-        let bytes_uploaded = self
-            .upload_file(local_path, &options.remote_path, progress)
+        let uploaded = self
+            .upload_file_with(
+                local_path,
+                &options.remote_path,
+                &crate::webdav::UploadParams {
+                    callback: progress,
+                    ..Default::default()
+                },
+            )
             .await?;
 
         let (share_url, direct_download_url) = if options.create_share {
@@ -214,10 +221,9 @@ impl NextcloudClient {
         };
 
         Ok(UploadResult {
-            remote_path: options.remote_path.clone(),
-            bytes_uploaded,
             share_url,
             direct_download_url,
+            ..uploaded
         })
     }
 }

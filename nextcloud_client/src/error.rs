@@ -33,6 +33,12 @@ pub enum NextcloudError {
     #[error("Resource not found at '{path}'")]
     NotFound { path: String },
 
+    #[error("'{path}' changed on the server (the upload's precondition failed)")]
+    PreconditionFailed { path: String },
+
+    #[error("'{path}' already exists")]
+    AlreadyExists { path: String },
+
     #[error("Invalid file path '{path}': {reason}")]
     InvalidPath { path: String, reason: String },
 
