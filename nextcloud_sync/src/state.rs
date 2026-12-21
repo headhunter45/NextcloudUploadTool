@@ -7,6 +7,7 @@
 //! schema is versioned with `PRAGMA user_version` and upgraded by [`StateDb::open`].
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -78,12 +79,13 @@ impl SyncedEntry {
 
 /// The sync state database.
 ///
-/// A `StateDb` wraps one SQLite connection and is not shared between threads; open one
-/// per thread or wrap it in a `Mutex`. Several connections to the same file are safe
-/// (the database uses WAL mode and waits up to five seconds for a lock).
+/// A `StateDb` wraps one SQLite connection behind a mutex, so it can be shared between
+/// threads and tasks (each call holds the lock briefly). Several connections to the same
+/// file are also safe (the database uses WAL mode and waits up to five seconds for a
+/// lock).
 #[derive(Debug)]
 pub struct StateDb {
-    conn: Connection,
+    conn: Mutex<Connection>,
 }
 
 impl StateDb {
@@ -102,7 +104,9 @@ impl StateDb {
     fn init(conn: Connection) -> Result<Self> {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "foreign_keys", true)?;
-        let mut db = Self { conn };
+        let mut db = Self {
+            conn: Mutex::new(conn),
+        };
         db.migrate()?;
         Ok(db)
     }
@@ -110,8 +114,17 @@ impl StateDb {
     /// The schema version of the open database.
     pub fn schema_version(&self) -> Result<i64> {
         Ok(self
-            .conn
+            .conn()
             .query_row("PRAGMA user_version", [], |row| row.get(0))?)
+    }
+
+    /// The connection, for one call. A panic while holding the lock cannot leave the
+    /// connection in a bad state (SQLite rolls back unfinished transactions), so a poisoned
+    /// lock is simply taken over.
+    fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn migrate(&mut self) -> Result<()> {
@@ -122,8 +135,9 @@ impl StateDb {
                 supported: SCHEMA_VERSION,
             });
         }
+        let mut conn = self.conn();
         for (index, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
-            let tx = self.conn.transaction()?;
+            let tx = conn.transaction()?;
             tx.execute_batch(sql)?;
             tx.pragma_update(None, "user_version", index as i64 + 1)?;
             tx.commit()?;
@@ -135,7 +149,7 @@ impl StateDb {
 
     /// Saves a folder pair, replacing any pair with the same id (its sync state is kept).
     pub fn save_pair(&self, pair: &FolderPair) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT INTO folder_pairs (id, config) VALUES (?1, ?2)
              ON CONFLICT (id) DO UPDATE SET config = excluded.config",
             params![pair.id, serde_json::to_string(pair)?],
@@ -146,7 +160,7 @@ impl StateDb {
     /// Returns the folder pair with `id`, if any.
     pub fn pair(&self, id: &str) -> Result<Option<FolderPair>> {
         let config: Option<String> = self
-            .conn
+            .conn()
             .query_row(
                 "SELECT config FROM folder_pairs WHERE id = ?1",
                 [id],
@@ -158,9 +172,8 @@ impl StateDb {
 
     /// Returns every folder pair, ordered by id.
     pub fn pairs(&self) -> Result<Vec<FolderPair>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT config FROM folder_pairs ORDER BY id")?;
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT config FROM folder_pairs ORDER BY id")?;
         let configs = stmt
             .query_map([], |row| row.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -172,7 +185,7 @@ impl StateDb {
 
     /// Deletes a folder pair and all of its sync state. Deleting an unknown pair succeeds.
     pub fn delete_pair(&self, id: &str) -> Result<()> {
-        self.conn
+        self.conn()
             .execute("DELETE FROM folder_pairs WHERE id = ?1", [id])?;
         Ok(())
     }
@@ -182,7 +195,7 @@ impl StateDb {
     /// Returns the sync record for `path` in pair `pair_id`, if any.
     pub fn entry(&self, pair_id: &str, path: &str) -> Result<Option<SyncedEntry>> {
         Ok(self
-            .conn
+            .conn()
             .query_row(
                 "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at
                  FROM sync_entries WHERE pair_id = ?1 AND path = ?2",
@@ -195,7 +208,8 @@ impl StateDb {
     /// Returns every sync record of a pair, ordered by path (so a folder comes before its
     /// contents).
     pub fn entries(&self, pair_id: &str) -> Result<Vec<SyncedEntry>> {
-        let mut stmt = self.conn.prepare(
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
             "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at
              FROM sync_entries WHERE pair_id = ?1 ORDER BY path",
         )?;
@@ -212,7 +226,8 @@ impl StateDb {
 
     /// Records several paths in one transaction: either all are written or none.
     pub fn record_all(&self, pair_id: &str, entries: &[SyncedEntry]) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO sync_entries
@@ -248,12 +263,12 @@ impl StateDb {
     /// removes all of the pair's records.
     pub fn forget(&self, pair_id: &str, path: &str) -> Result<()> {
         if path.is_empty() {
-            self.conn
+            self.conn()
                 .execute("DELETE FROM sync_entries WHERE pair_id = ?1", [pair_id])?;
         } else {
             // Paths below `p` sort between "p/" and "p0" ('0' follows '/' in ASCII), which
             // avoids LIKE and its wildcard characters.
-            self.conn.execute(
+            self.conn().execute(
                 "DELETE FROM sync_entries
                  WHERE pair_id = ?1 AND (path = ?2 OR (path >= ?2 || '/' AND path < ?2 || '0'))",
                 params![pair_id, path],

@@ -21,6 +21,13 @@ pub enum SyncError {
     )]
     UnsupportedSchema { found: i64, supported: i64 },
 
+    #[error(
+        "The {side} folder '{path}' is missing. It is not treated as empty, because that \
+         would delete everything on the other side; restore or reconnect it, or remove the \
+         folder pair."
+    )]
+    RootMissing { side: &'static str, path: String },
+
     #[error("Folder pair '{0}' does not exist")]
     UnknownPair(String),
 

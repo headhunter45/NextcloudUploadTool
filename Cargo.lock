@@ -2558,12 +2558,16 @@ dependencies = [
 name = "nextcloud_sync"
 version = "0.2.0"
 dependencies = [
+ "bytes",
+ "futures-util",
  "globset",
  "nextcloud_client",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

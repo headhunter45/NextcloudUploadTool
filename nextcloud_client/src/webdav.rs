@@ -441,6 +441,31 @@ impl NextcloudClient {
         precondition: &UploadPrecondition,
         mtime: Option<i64>,
     ) -> Result<Uploaded> {
+        let mut file = tokio::fs::File::open(local_path).await?;
+        self.upload_chunked_from(
+            &mut file,
+            remote_path,
+            total_size,
+            chunk_size,
+            callback,
+            precondition,
+            mtime,
+        )
+        .await
+    }
+
+    /// Chunked upload of exactly `total_size` bytes read from `reader`.
+    #[allow(clippy::too_many_arguments)]
+    async fn upload_chunked_from(
+        &self,
+        reader: &mut (dyn AsyncRead + Send + Unpin),
+        remote_path: &str,
+        total_size: u64,
+        chunk_size: usize,
+        callback: Option<ProgressCallback>,
+        precondition: &UploadPrecondition,
+        mtime: Option<i64>,
+    ) -> Result<Uploaded> {
         let chunk_size = effective_chunk_size(total_size, chunk_size);
         let upload_id = format!(
             "nut-{}-{:08x}",
@@ -479,7 +504,7 @@ impl NextcloudClient {
         // 2. Upload chunks, then 3. assemble; clean up the upload folder on any failure.
         let result: Result<Uploaded> = async {
             self.upload_chunks(
-                local_path,
+                &mut *reader,
                 remote_path,
                 &upload_folder_url,
                 &destination,
@@ -546,7 +571,7 @@ impl NextcloudClient {
     #[allow(clippy::too_many_arguments)]
     async fn upload_chunks(
         &self,
-        local_path: &Path,
+        reader: &mut (dyn AsyncRead + Send + Unpin),
         remote_path: &str,
         upload_folder_url: &url::Url,
         destination: &str,
@@ -556,7 +581,6 @@ impl NextcloudClient {
     ) -> Result<()> {
         use tokio::io::AsyncReadExt;
 
-        let mut file = tokio::fs::File::open(local_path).await?;
         let transferred = Arc::new(AtomicU64::new(0));
         let mut sent: u64 = 0;
         let mut chunk_number: usize = 1;
@@ -564,7 +588,7 @@ impl NextcloudClient {
         while sent < total_size {
             let len = std::cmp::min(chunk_size as u64, total_size - sent) as usize;
             let mut buffer = vec![0u8; len];
-            file.read_exact(&mut buffer).await?;
+            reader.read_exact(&mut buffer).await?;
             let chunk = Bytes::from(buffer);
 
             // Feed the chunk to the transport in small slices so progress and stall
@@ -639,6 +663,56 @@ impl NextcloudClient {
         let stream = ReaderStream::with_capacity(reader, DEFAULT_CHUNK_SIZE);
         self.upload_stream(remote_path, stream, total_size, callback)
             .await
+    }
+
+    /// Uploads exactly `size` bytes from `reader` with a precondition and modification time,
+    /// like [`upload_file_with`](Self::upload_file_with) for sources that are not files on
+    /// disk (such as Android content URIs). Files larger than [`NEXTCLOUD_CHUNK_SIZE`] use
+    /// chunked upload.
+    ///
+    /// Unlike `upload_file_with`, parent folders are not created: they must exist. `mtime`
+    /// is sent only if [`UploadParams::mtime`] is set.
+    pub async fn upload_reader_with<R>(
+        &self,
+        mut reader: R,
+        remote_path: &str,
+        size: u64,
+        params: &UploadParams,
+    ) -> Result<UploadResult>
+    where
+        R: AsyncRead + Send + Sync + Unpin + 'static,
+    {
+        let uploaded = if size > NEXTCLOUD_CHUNK_SIZE as u64 {
+            self.upload_chunked_from(
+                &mut reader,
+                remote_path,
+                size,
+                NEXTCLOUD_CHUNK_SIZE,
+                params.callback.clone(),
+                &params.precondition,
+                params.mtime,
+            )
+            .await?
+        } else {
+            let stream = ReaderStream::with_capacity(reader, DEFAULT_CHUNK_SIZE);
+            self.put_stream(
+                remote_path,
+                stream,
+                Some(size),
+                params.callback.clone(),
+                &params.precondition,
+                params.mtime,
+            )
+            .await?
+        };
+        Ok(UploadResult {
+            remote_path: remote_path.to_string(),
+            bytes_uploaded: uploaded.size,
+            share_url: None,
+            direct_download_url: None,
+            etag: uploaded.etag,
+            file_id: uploaded.file_id,
+        })
     }
 
     /// Create a remote directory using the WebDAV `MKCOL` method.
@@ -1386,6 +1460,51 @@ mod tests {
             Some("DELETE"),
             "{methods:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_uses_single_put_or_chunks_by_size() {
+        let (url, log) = spawn_recording_server(ok_for_all).await;
+        let client = mkcol_client(&url);
+        let small = client
+            .upload_reader_with(
+                &b"hello"[..],
+                "dir/small.txt",
+                5,
+                &UploadParams {
+                    precondition: UploadPrecondition::IfAbsent,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!((small.bytes_uploaded, small.file_id), (5, Some(42)));
+
+        let big = vec![3u8; NEXTCLOUD_CHUNK_SIZE + 1000];
+        let size = big.len() as u64;
+        let result = client
+            .upload_reader_with(
+                std::io::Cursor::new(big),
+                "big.bin",
+                size,
+                &UploadParams {
+                    mtime: Some(55),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.bytes_uploaded, size);
+
+        let reqs = log.lock().unwrap().clone();
+        let methods: Vec<&str> = reqs.iter().map(|r| r.method.as_str()).collect();
+        // No parent folders are created; the big file goes in two chunks.
+        assert_eq!(methods, ["PUT", "MKCOL", "PUT", "PUT", "MOVE"]);
+        assert_eq!(reqs[0].headers.get("if-none-match").map(String::as_str), Some("*"));
+        assert!(!reqs[0].headers.contains_key("x-oc-mtime"), "mtime only when given");
+        let chunk_bytes: usize = reqs[2..4].iter().map(|r| r.body_len).sum();
+        assert_eq!(chunk_bytes as u64, size);
+        assert_eq!(reqs[4].headers.get("x-oc-mtime").map(String::as_str), Some("55"));
     }
 
     #[test]

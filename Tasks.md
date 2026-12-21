@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Pending     | Feature     |
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Pending     | Foundation  |
@@ -123,6 +122,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Done   | Feature     |
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
+| [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -966,12 +966,12 @@ Compare a local snapshot, a remote snapshot, and the last-synced state to produc
 - NUT-034
 
 
-<a id="nut-036" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-036" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Sync Executor and Conflict Resolution
 
 **ID:** NUT-036  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -979,12 +979,12 @@ Apply a sync plan against the server and the local filesystem safely: one failin
 
 **Requirements:**
 
-- [ ] Execute plan actions with bounded concurrency, recording state in the DB only after each action succeeds
-- [ ] Isolate per-file failures and report them in a run summary (counts, bytes, errors, conflicts)
-- [ ] Conflict policies: keep both (rename the loser to `name (conflict YYYY-MM-DD HHMMSS).ext`), newest wins, local wins, remote wins, and defer (leave untouched and report it so the user can decide later)
-- [ ] Use `If-Match` uploads and re-check local files before overwriting, so changes made after planning are re-planned on the next run instead of lost
-- [ ] Emit structured progress events and support cooperative cancellation
-- [ ] Expose a top-level `sync_pair(pair, options) -> RunSummary` API with a dry-run option
+- [x] Execute plan actions with bounded concurrency, recording state in the DB only after each action succeeds
+- [x] Isolate per-file failures and report them in a run summary (counts, bytes, errors, conflicts)
+- [x] Conflict policies: keep both (rename the loser to `name (conflict YYYY-MM-DD HHMMSS).ext`), newest wins, local wins, remote wins, and defer (leave untouched and report it so the user can decide later)
+- [x] Use `If-Match` uploads and re-check local files before overwriting, so changes made after planning are re-planned on the next run instead of lost
+- [x] Emit structured progress events and support cooperative cancellation
+- [x] Expose a top-level `sync_pair(pair, options) -> RunSummary` API with a dry-run option
 
 **Dependencies:**
 

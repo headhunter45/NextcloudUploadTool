@@ -77,6 +77,18 @@ pub trait LocalFs: Send + Sync {
 
     /// Sets the modification time of the file at `path`.
     fn set_mtime(&self, path: &str, mtime: i64) -> io::Result<()>;
+
+    /// Renames the file or folder at `from` to `to` (in an existing folder). Never
+    /// replaces anything: fails with [`io::ErrorKind::AlreadyExists`] if `to` exists.
+    fn rename(&self, from: &str, to: &str) -> io::Result<()>;
+
+    /// The path of `path` in the operating system's file system, if the files are ordinary
+    /// files there. When available, downloads go straight to the file and an interrupted
+    /// download can resume. The default is `None` (for example, Android content URIs).
+    fn native_path(&self, path: &str) -> Option<PathBuf> {
+        let _ = path;
+        None
+    }
 }
 
 /// Prefix of temporary files created by [`LocalFs::write`]. The default filters exclude
@@ -224,6 +236,29 @@ impl LocalFs for StdFs {
             .write(true)
             .open(self.resolve(relative)?)?;
         file.set_modified(from_unix_seconds(mtime))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        let (source, target) = (self.resolve(from)?, self.resolve(to)?);
+        if source == self.root || target == self.root {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "refusing to rename the pair root",
+            ));
+        }
+        // std::fs::rename replaces an existing file on Unix, so check first. The window
+        // between the check and the rename is accepted.
+        if fs::symlink_metadata(&target).is_ok() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("'{to}' already exists"),
+            ));
+        }
+        fs::rename(source, target)
+    }
+
+    fn native_path(&self, relative: &str) -> Option<PathBuf> {
+        self.resolve(relative).ok()
     }
 }
 
@@ -441,6 +476,24 @@ mod tests {
 
         assert!(names(&local, "").is_empty());
         assert_eq!(local.stat("link").unwrap(), None);
+    }
+
+    #[test]
+    fn rename_never_overwrites() {
+        let dir = TempDir::new();
+        let fs = StdFs::new(&dir.0);
+        fs.write("a.txt", &mut &b"a"[..], None).unwrap();
+        fs.write("b.txt", &mut &b"b"[..], None).unwrap();
+        let err = fs.rename("a.txt", "b.txt").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(dir.0.join("b.txt")).unwrap(), b"b");
+        fs.rename("a.txt", "c.txt").unwrap();
+        assert_eq!(names(&fs, ""), ["b.txt", "c.txt"]);
+        assert!(fs.rename("", "x").is_err());
+        assert_eq!(
+            fs.native_path("sub/c.txt"),
+            Some(dir.0.join("sub").join("c.txt"))
+        );
     }
 
     #[test]
