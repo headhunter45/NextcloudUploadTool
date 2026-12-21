@@ -82,13 +82,7 @@ impl NextcloudClient {
             NextcloudError::Other("Cannot generate uploads URL without username credentials".into())
         })?;
 
-        let clean_id = upload_id.trim_matches('/');
-        let path_segment = format!("remote.php/dav/uploads/{username}/{clean_id}/");
-
-        self.config
-            .server_url
-            .join(&path_segment)
-            .map_err(NextcloudError::from)
+        self.dav_url(&["remote.php", "dav", "uploads", username], upload_id, true)
     }
 
     /// Upload a stream of bytes to a Nextcloud WebDAV destination with optional progress reporting.

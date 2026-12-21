@@ -96,18 +96,46 @@ impl NextcloudClient {
     ///
     /// Nextcloud WebDAV endpoint format:
     /// `https://<host>/remote.php/dav/files/<username>/<path>`
+    ///
+    /// Each path segment is percent-encoded, so names may contain `#`, `?`, `%`, spaces,
+    /// and non-ASCII characters. A trailing slash in `remote_path` is kept.
     pub fn webdav_url(&self, remote_path: &str) -> Result<Url> {
         let username = self.username().ok_or_else(|| {
             NextcloudError::Other("Cannot generate WebDAV URL without username credentials".into())
         })?;
+        let trailing_slash = remote_path.is_empty() || remote_path.ends_with('/');
+        self.dav_url(
+            &["remote.php", "dav", "files", username],
+            remote_path,
+            trailing_slash,
+        )
+    }
 
-        let clean_path = remote_path.trim_start_matches('/');
-        let path_segment = format!("remote.php/dav/files/{username}/{clean_path}");
-
-        self.config
-            .server_url
-            .join(&path_segment)
-            .map_err(NextcloudError::from)
+    /// Builds `<server_url>/<prefix...>/<remote_path...>`, percent-encoding every segment.
+    ///
+    /// Each name between slashes is encoded on its own, so characters such as `#`, `?`, `%`
+    /// and spaces stay part of the name instead of starting a URL fragment or query, or
+    /// being read as an escape. Empty segments are dropped (`a//b` is `a/b`).
+    pub(crate) fn dav_url(
+        &self,
+        prefix: &[&str],
+        remote_path: &str,
+        trailing_slash: bool,
+    ) -> Result<Url> {
+        let mut url = self.config.server_url.clone();
+        {
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|_| NextcloudError::Other("Server URL cannot be a base URL".into()))?;
+            segments
+                .pop_if_empty()
+                .extend(prefix)
+                .extend(remote_path.split('/').filter(|s| !s.is_empty()));
+            if trailing_slash {
+                segments.push("");
+            }
+        }
+        Ok(url)
     }
 
     /// Build the OCS sharing API URL.
@@ -243,6 +271,42 @@ mod tests {
             url.as_str(),
             "https://nextcloud.example.com/remote.php/dav/files/bob/Documents/test.pdf"
         );
+    }
+
+    #[test]
+    fn webdav_url_encodes_each_segment() {
+        let config = ClientConfig::new(
+            "https://cloud.example.com/nextcloud",
+            Some(AccountCredentials::new("tom@example.com", "app-pass")),
+        )
+        .unwrap();
+        let client = NextcloudClient::new(config).unwrap();
+        let url = |p: &str| client.webdav_url(p).unwrap().to_string();
+        let root = "https://cloud.example.com/nextcloud/remote.php/dav/files/tom@example.com";
+
+        assert_eq!(url(""), format!("{root}/"));
+        assert_eq!(url("/Docs/"), format!("{root}/Docs/"));
+        assert_eq!(url("a#b.txt"), format!("{root}/a%23b.txt"));
+        assert_eq!(url("a?b.txt"), format!("{root}/a%3Fb.txt"));
+        assert_eq!(url("50% off.txt"), format!("{root}/50%25%20off.txt"));
+        assert_eq!(
+            url("%41.txt"),
+            format!("{root}/%2541.txt"),
+            "an existing escape is not decoded"
+        );
+        assert_eq!(
+            url("Docs//café 日本.txt"),
+            format!("{root}/Docs/caf%C3%A9%20%E6%97%A5%E6%9C%AC.txt")
+        );
+        assert_eq!(
+            url("a+b.txt"),
+            format!("{root}/a+b.txt"),
+            "plus is literal in a path"
+        );
+
+        let parsed = client.webdav_url("x/a#b?c.txt").unwrap();
+        assert_eq!(parsed.query(), None);
+        assert_eq!(parsed.fragment(), None);
     }
 
     #[test]

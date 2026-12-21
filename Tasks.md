@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Pending     | Feature     |
 | [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Pending     | Foundation  |
@@ -123,6 +122,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 | [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
+| [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -840,12 +840,12 @@ Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCO
 - NUT-021
 
 
-<a id="nut-031" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-031" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement WebDAV Remote Folder Listing
 
 **ID:** NUT-031  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -853,11 +853,12 @@ Sync and remote folder browsing need to know what exists on the server. Implemen
 
 **Requirements:**
 
-- [ ] `list_folder(remote_path)` using `PROPFIND` `Depth: 1`, returning entries with path, type (file/folder), size, mtime, ETag, `oc:fileid`, and `oc:permissions`
-- [ ] `list_tree(remote_path)` that walks a folder recursively (`Depth: 1` per folder; do not rely on `Depth: infinity`, which servers often disable)
-- [ ] `stat(remote_path)` for a single entry, returning `None` on 404
-- [ ] Correctly decode percent-encoded hrefs and handle non-ASCII names
-- [ ] Unit tests against recorded multistatus XML responses, plus an integration test against the docker harness
+- [x] `list_folder(remote_path)` using `PROPFIND` `Depth: 1`, returning entries with path, type (file/folder), size, mtime, ETag, `oc:fileid`, and `oc:permissions`
+- [x] `list_tree(remote_path)` that walks a folder recursively (`Depth: 1` per folder; do not rely on `Depth: infinity`, which servers often disable)
+- [x] `stat(remote_path)` for a single entry, returning `None` on 404
+- [x] Correctly decode percent-encoded hrefs and handle non-ASCII names
+- [x] Unit tests against recorded multistatus XML responses, plus an integration test against the docker harness
+- [x] Percent-encode each path segment in `webdav_url` and `uploads_url` (found during this task): names containing `#` or `?` were uploaded under a truncated name, and `%` was sent unescaped
 
 **Dependencies:**
 

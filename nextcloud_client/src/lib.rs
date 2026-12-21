@@ -26,6 +26,7 @@ pub mod config;
 pub mod credentials;
 pub mod download;
 pub mod error;
+pub mod listing;
 pub mod models;
 pub mod progress;
 pub mod secrets;
@@ -52,6 +53,7 @@ pub use download::{
     MAX_SHARE_TOKEN_LENGTH, MIN_SHARE_TOKEN_LENGTH,
 };
 pub use error::{NextcloudError, Result};
+pub use listing::{normalize_remote_path, RemoteEntry, RemoteEntryKind};
 pub use models::{UploadOptions, UploadResult};
 pub use progress::{ProgressCallback, ProgressEvent};
 pub use sharing::{CreateShareParams, ShareInfo, ShareType};

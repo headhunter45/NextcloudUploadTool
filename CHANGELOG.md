@@ -10,11 +10,13 @@
 
 ## Fixed
 
+- **Files and folders with `#`, `?` or `%` in their names upload correctly.** Previously everything from a `#` or `?` onward was dropped, so `report#1.pdf` was uploaded as `report` (and `report#2.pdf` then overwrote it), and a `%` could turn into a different character. Each part of the remote path is now encoded on its own, for single uploads, chunked uploads and folder creation, in both the CLI and the desktop app.
 - **Package manifests now carry every checksum.** The Homebrew cask and the winget desktop installer entry were left with placeholder checksums of zeros. `scripts/update-manifests.sh` now fills them in from `SHA256SUMS`, and it warns and exits with an error instead of quietly writing zeros when a checksum is missing.
 - The README's CI badge now points at this repository and shows the status of `develop`.
 
 ## Added
 
+- **Remote folder listing in the library.** `nextcloud_client` can now list a folder (`list_folder`), walk a folder tree (`list_tree`, one request per folder), and look up a single file or folder (`stat`), returning each entry's size, modification time, ETag, file id and permissions. Names with spaces, non-ASCII characters, `#`, `?` and `%` are handled, and a truncated server response is reported as an error instead of a shorter listing. This is groundwork for folder sync.
 - **Release system setup template.** [docs/templates/release-system-setup.md](https://github.com/headhunter45/NextcloudUploadTool/blob/develop/docs/templates/release-system-setup.md) explains, step by step, how to set up this draft-then-publish release system in another repository, including projects not written in Rust.
 
 ## Changed
