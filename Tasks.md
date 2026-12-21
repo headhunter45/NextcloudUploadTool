@@ -77,7 +77,6 @@ This document defines the complete project roadmap and task tracking system for 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
-| [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Pending     | Feature     |
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Pending     | Foundation  |
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Pending     | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
@@ -87,6 +86,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
+| [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -123,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Done   | Feature     |
+| [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1016,12 +1017,12 @@ Most real sync bugs show up only end-to-end. Build a scenario suite that runs th
 - NUT-036
 
 
-<a id="nut-038" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-038" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Minimal nut sync CLI Command
 
 **ID:** NUT-038  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1029,12 +1030,12 @@ Expose the sync engine as a one-shot, headless `nut sync <local> <remote>` comma
 
 **Requirements:**
 
-- [ ] `nut sync <local> <remote>` with `--mode` (upload, download, two-way, upload-mirror, download-mirror), `--delete`, and `--conflict <policy>`
-- [ ] `-n/--dry-run` and `-i/--itemize-changes` printing the planned/applied actions in an rsync-like itemized format; `--json` for machine-readable output
-- [ ] Repeatable `--exclude` / `--include` patterns and an `--exclude-from <file>` option
-- [ ] Keep the state DB under the config dir, keyed by account + local + remote, and take a lock file to prevent overlapping runs
-- [ ] Exit codes: 0 success, distinct non-zero codes for partial failure, unresolved conflicts, and fatal errors
-- [ ] Document the command in `docs/cli-reference.md` with a cron example
+- [x] `nut sync <local> <remote>` with `--mode` (upload, download, two-way, upload-mirror, download-mirror), `--delete`, and `--conflict <policy>`
+- [x] `-n/--dry-run` and `-i/--itemize-changes` printing the planned/applied actions in an rsync-like itemized format; `--json` for machine-readable output
+- [x] Repeatable `--exclude` / `--include` patterns and an `--exclude-from <file>` option
+- [x] Keep the state DB under the config dir, keyed by account + local + remote, and take a lock file to prevent overlapping runs
+- [x] Exit codes: 0 success, distinct non-zero codes for partial failure, unresolved conflicts, and fatal errors
+- [x] Document the command in `docs/cli-reference.md` with a cron example
 
 **Dependencies:**
 
@@ -1349,6 +1350,30 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 **Dependencies:**
 
 - NUT-029
+
+
+<a id="nut-051" class="task" data-status="pending" data-task-type="chore"></a>
+
+### Clean Up All Clippy Warnings
+
+**ID:** NUT-051  
+**Status:** Pending  
+**Type:** Chore
+
+**Description:**  
+`cargo clippy --workspace --all-targets` reports warnings that predate the Android sync work, and that work may leave a few more. Once the Android epic is finished, fix every Clippy warning in the workspace so new warnings stand out. As of NUT-036 there are 12: `nextcloud_client` (manual `div_ceil` in `client.rs`, a derivable `Default` impl and two `unwrap_or_else` closures in `sharing.rs`), the `cli` binary (five needless borrows in `main.rs`), and the `cli` integration tests (`trim` before `split_whitespace` and a collapsible `if`).
+
+**Requirements:**
+
+- [ ] `cargo clippy --workspace --all-targets` reports no warnings, including the GUI crate (`gui/src-tauri`) and code added by the Android tasks
+- [ ] Also clean with `--no-default-features --features rustls` for `nextcloud_client` and `nextcloud_sync` (the Android build)
+- [ ] Fixes do not change behaviour; any `#[allow(...)]` is narrowly scoped and has a comment explaining why
+- [ ] `cargo test --workspace` passes and the GUI still builds
+- [ ] Add a Clippy step to CI that fails on warnings (`-D warnings`) so the workspace stays clean
+
+**Dependencies:**
+
+- NUT-047
 
 ---
 

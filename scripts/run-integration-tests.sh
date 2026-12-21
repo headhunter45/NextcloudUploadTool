@@ -23,6 +23,9 @@ echo "==> Running Rust CLI integration tests against ${NEXTCLOUD_TEST_URL}..."
 cd "${ROOT_DIR}"
 cargo test --test cli_integration -- --nocapture
 
+echo "==> Running nut sync CLI integration tests against ${NEXTCLOUD_TEST_URL}..."
+cargo test -p nut --test sync_cli_integration -- --nocapture
+
 echo "==> Running nextcloud_client listing integration tests against ${NEXTCLOUD_TEST_URL}..."
 cargo test -p nextcloud_client --test listing_integration -- --nocapture
 
