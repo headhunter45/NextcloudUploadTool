@@ -11,6 +11,7 @@
 ## Fixed
 
 - **Package manifests now carry every checksum.** The Homebrew cask and the winget desktop installer entry were left with placeholder checksums of zeros. `scripts/update-manifests.sh` now fills them in from `SHA256SUMS`, and it warns and exits with an error instead of quietly writing zeros when a checksum is missing.
+- The README's CI badge now points at this repository and shows the status of `develop`.
 
 ## Changed
 

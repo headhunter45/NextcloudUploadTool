@@ -1,6 +1,6 @@
 # Nextcloud Upload Tool (`nut`)
 
-[![CI](https://github.com/majinnaibu/nextclouduploadtool/actions/workflows/ci.yml/badge.svg)](https://github.com/majinnaibu/nextclouduploadtool/actions/workflows/ci.yml)
+[![CI](https://github.com/headhunter45/NextcloudUploadTool/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/headhunter45/NextcloudUploadTool/actions/workflows/ci.yml?query=branch%3Adevelop)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A fast, cross-platform CLI tool and desktop GUI application for uploading files to Nextcloud and instantly generating direct download / public share links.
