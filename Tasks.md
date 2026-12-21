@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
@@ -121,6 +120,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 | [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
 | [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
+| [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Done   | Feature     |
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
@@ -865,12 +865,12 @@ Sync and remote folder browsing need to know what exists on the server. Implemen
 - NUT-024
 
 
-<a id="nut-032" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-032" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Authenticated File Download with Resume
 
 **ID:** NUT-032  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -878,12 +878,12 @@ The library can currently only build public share download URLs. Download-only a
 
 **Requirements:**
 
-- [ ] `download_to_writer` / `download_file` using authenticated WebDAV `GET` with streaming and progress events
-- [ ] Write into a temporary file and atomically rename it on completion, so partial files never replace good ones
-- [ ] Resume interrupted downloads with `Range` requests guarded by `If-Range` (ETag) so a changed remote file restarts from scratch
-- [ ] Use the upload-style inactivity watchdog (no total wall-clock deadline) for large downloads
-- [ ] Return the downloaded file's ETag and mtime; let callers set the local mtime
-- [ ] Tests covering a full download, a resumed download, and a remote file that changes mid-resume
+- [x] `download_to_writer` / `download_file` using authenticated WebDAV `GET` with streaming and progress events
+- [x] Write into a temporary file and atomically rename it on completion, so partial files never replace good ones
+- [x] Resume interrupted downloads with `Range` requests guarded by `If-Range` (ETag) so a changed remote file restarts from scratch
+- [x] Use the upload-style inactivity watchdog (no total wall-clock deadline) for large downloads
+- [x] Return the downloaded file's ETag and mtime; let callers set the local mtime
+- [x] Tests covering a full download, a resumed download, and a remote file that changes mid-resume
 
 **Dependencies:**
 

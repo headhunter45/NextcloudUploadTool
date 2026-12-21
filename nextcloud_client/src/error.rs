@@ -15,6 +15,12 @@ pub enum NextcloudError {
         stall: std::time::Duration,
     },
 
+    #[error("Download of '{path}' stalled: no data for {} seconds", .stall.as_secs())]
+    DownloadStalled {
+        path: String,
+        stall: std::time::Duration,
+    },
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 

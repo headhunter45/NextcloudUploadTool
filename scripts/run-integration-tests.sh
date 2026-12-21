@@ -26,3 +26,6 @@ cargo test --test cli_integration -- --nocapture
 echo "==> Running nextcloud_client listing integration tests against ${NEXTCLOUD_TEST_URL}..."
 cargo test -p nextcloud_client --test listing_integration -- --nocapture
 
+echo "==> Running nextcloud_client download integration tests against ${NEXTCLOUD_TEST_URL}..."
+cargo test -p nextcloud_client --test download_integration -- --nocapture
+

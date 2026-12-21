@@ -237,7 +237,7 @@ fn href_to_remote_path(href: &str, root_path: &str) -> Option<String> {
 }
 
 /// Parses an HTTP date (RFC 1123, `Sun, 06 Nov 1994 08:49:37 GMT`) into Unix seconds.
-fn parse_http_date(value: &str) -> Option<i64> {
+pub(crate) fn parse_http_date(value: &str) -> Option<i64> {
     let mut parts = value.split_whitespace();
     let _weekday = parts.next()?;
     let day: i64 = parts.next()?.parse().ok()?;
