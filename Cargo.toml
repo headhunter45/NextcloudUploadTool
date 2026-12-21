@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "nextcloud_client",
+    "nextcloud_sync",
     "cli",
     "gui/src-tauri",
 ]

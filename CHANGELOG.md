@@ -16,6 +16,7 @@
 
 ## Added
 
+- **Sync engine foundations.** A new `nextcloud_sync` crate, shared by the upcoming `nut sync` command and the Android app, defines folder pairs (sync mode, delete and conflict policies, filters), a local file system abstraction with atomic writes, a SQLite database that remembers what each file looked like at the last sync, and rsync-style include/exclude rules that skip temporary and partial files by default.
 - **Remote folder listing in the library.** `nextcloud_client` can now list a folder (`list_folder`), walk a folder tree (`list_tree`, one request per folder), and look up a single file or folder (`stat`), returning each entry's size, modification time, ETag, file id and permissions. Names with spaces, non-ASCII characters, `#`, `?` and `%` are handled, and a truncated server response is reported as an error instead of a shorter listing. This is groundwork for folder sync.
 - **Release system setup template.** [docs/templates/release-system-setup.md](https://github.com/headhunter45/NextcloudUploadTool/blob/develop/docs/templates/release-system-setup.md) explains, step by step, how to set up this draft-then-publish release system in another repository, including projects not written in Rust.
 

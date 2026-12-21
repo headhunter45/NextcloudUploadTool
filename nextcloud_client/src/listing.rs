@@ -452,22 +452,24 @@ fn parse_multistatus(xml: &str, root_path: &str) -> Result<Vec<RemoteEntry>> {
                 }
                 text.clear();
 
-                if in_ns(DAV_NS) && local == b"propstat" {
-                    if let (Some(p), Some(r)) = (propstat.take(), response.as_mut()) {
-                        if p.status_ok {
-                            r.is_collection |= p.is_collection;
-                            r.content_length = r.content_length.or(p.content_length);
-                            r.oc_size = r.oc_size.or(p.oc_size);
-                            r.last_modified = r.last_modified.take().or(p.last_modified);
-                            r.etag = r.etag.take().or(p.etag);
-                            r.file_id = r.file_id.or(p.file_id);
-                            r.permissions = r.permissions.take().or(p.permissions);
-                        }
+                if in_ns(DAV_NS)
+                    && local == b"propstat"
+                    && let (Some(p), Some(r)) = (propstat.take(), response.as_mut())
+                {
+                    if p.status_ok {
+                        r.is_collection |= p.is_collection;
+                        r.content_length = r.content_length.or(p.content_length);
+                        r.oc_size = r.oc_size.or(p.oc_size);
+                        r.last_modified = r.last_modified.take().or(p.last_modified);
+                        r.etag = r.etag.take().or(p.etag);
+                        r.file_id = r.file_id.or(p.file_id);
+                        r.permissions = r.permissions.take().or(p.permissions);
                     }
-                } else if in_ns(DAV_NS) && local == b"response" {
-                    if let Some(entry) = response.take().and_then(|r| build_entry(r, root_path)) {
-                        entries.push(entry);
-                    }
+                } else if in_ns(DAV_NS)
+                    && local == b"response"
+                    && let Some(entry) = response.take().and_then(|r| build_entry(r, root_path))
+                {
+                    entries.push(entry);
                 }
             }
             Event::Eof => {

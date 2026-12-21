@@ -78,7 +78,6 @@ This document defines the complete project roadmap and task tracking system for 
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
 | [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
-| [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Pending     | Foundation  |
 | [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Pending     | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
@@ -123,6 +122,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
 | [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
 | [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
+| [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -915,12 +915,12 @@ Add the remaining WebDAV operations the sync engine needs, and make uploads repo
 - NUT-029
 
 
-<a id="nut-034" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-034" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Create nextcloud_sync Crate with State Database and Filesystem Abstraction
 
 **ID:** NUT-034  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -928,12 +928,12 @@ Create a new `nextcloud_sync` workspace crate that holds all sync logic in Rust,
 
 **Requirements:**
 
-- [ ] Add a `nextcloud_sync` crate to the workspace that depends on `nextcloud_client`
-- [ ] Define the `FolderPair` model: id, account, local root, remote root, sync mode, delete policy, conflict policy, and filter rules
-- [ ] Define a `LocalFs` trait (list, stat, open-read, write-via-temp-and-rename, delete, mkdir, set mtime) with a `std::fs` implementation
-- [ ] Add a SQLite state database (`rusqlite`, bundled) recording, per pair and path, the last-synced local size/mtime and remote ETag/fileid, with schema migrations
-- [ ] Add rsync-style filter rules: ordered include/exclude glob patterns, with defaults that skip temp/partial files and `.nextcloudsync`-style metadata
-- [ ] Unit tests for the state DB, the filters, and the `std::fs` `LocalFs`
+- [x] Add a `nextcloud_sync` crate to the workspace that depends on `nextcloud_client`
+- [x] Define the `FolderPair` model: id, account, local root, remote root, sync mode, delete policy, conflict policy, and filter rules
+- [x] Define a `LocalFs` trait (list, stat, open-read, write-via-temp-and-rename, delete, mkdir, set mtime) with a `std::fs` implementation
+- [x] Add a SQLite state database (`rusqlite`, bundled) recording, per pair and path, the last-synced local size/mtime and remote ETag/fileid, with schema migrations
+- [x] Add rsync-style filter rules: ordered include/exclude glob patterns, with defaults that skip temp/partial files and `.nextcloudsync`-style metadata
+- [x] Unit tests for the state DB, the filters, and the `std::fs` `LocalFs`
 
 **Dependencies:**
 

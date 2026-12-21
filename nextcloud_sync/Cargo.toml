@@ -1,0 +1,19 @@
+[package]
+name = "nextcloud_sync"
+version = "0.2.0"
+edition = "2024"
+description = "Folder sync engine for Nextcloud, shared by the nut CLI and the mobile apps"
+
+[features]
+default = ["native-tls"]
+# TLS backend for nextcloud_client; pick exactly what the final app needs.
+native-tls = ["nextcloud_client/native-tls"]
+rustls = ["nextcloud_client/rustls"]
+
+[dependencies]
+nextcloud_client = { path = "../nextcloud_client", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }
+globset = { version = "0.4", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
