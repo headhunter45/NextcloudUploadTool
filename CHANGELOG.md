@@ -1,4 +1,4 @@
-# Changelog for v0.2.1
+# Changelog for v0.2.2
 
 <!--
   Release notes for the next release. Write Markdown below this comment.
@@ -10,10 +10,8 @@
 
 ## Fixed
 
-- **Parallel uploads into a new folder no longer fail with `HTTP 423 Locked`.** Nextcloud briefly locks a folder while creating it, so two uploads creating the same folder at the same time could fail with `"/<folder>" is locked`. Folder creation now retries with a short backoff (up to about 8 seconds) before giving up.
-- Fixed the CI build-status badge link in the README.
+- **Package manifests now carry every checksum.** The Homebrew cask and the winget desktop installer entry were left with placeholder checksums of zeros. `scripts/update-manifests.sh` now fills them in from `SHA256SUMS`, and it warns and exits with an error instead of quietly writing zeros when a checksum is missing.
 
 ## Changed
 
-- **Development builds report their own version.** Builds from commits after a release now show the next patch version with a `-dev` suffix (for example `nut 0.2.1-dev` after v0.2.0), worked out automatically from Git tags. Tagged release builds show the release version as before.
-- **New release process.** Pushing a release tag now builds every CLI and desktop artifact into a draft GitHub release. A manually started Release workflow checks that CI passed, publishes the draft without rebuilding it, and then updates the website. Release notes come from this changelog, and `SHA256SUMS` now covers the desktop installers as well as the CLI archives. See [docs/releasing.md](https://github.com/headhunter45/NextcloudUploadTool/blob/develop/docs/releasing.md).
+- **The Homebrew cask is Apple Silicon only**, matching the desktop builds that are published. Intel Macs can still install the `nut` CLI.

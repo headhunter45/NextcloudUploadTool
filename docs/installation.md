@@ -11,7 +11,7 @@
 # Install CLI (`nut`) + shell completions:
 brew install headhunter45/tap/nut
 
-# Install macOS Desktop GUI (`Nextcloud Upload Tool.app`):
+# Install macOS Desktop GUI (`Nextcloud Upload Tool.app`, Apple Silicon only):
 brew install --cask headhunter45/tap/nextcloud-upload-tool
 ```
 
@@ -39,7 +39,7 @@ yay -S nextcloud-upload-tool-bin
 Download pre-built releases for your operating system from the [Releases](https://github.com/majinnaibu/nextcloud-upload-tool/releases) page.
 
 ### macOS (Apple Silicon & Intel)
-- **GUI Desktop App**: Download the `.dmg` installer, open it, and drag `Nextcloud Upload Tool.app` into `/Applications`.
+- **GUI Desktop App** (Apple Silicon only): Download the `.dmg` installer, open it, and drag `Nextcloud Upload Tool.app` into `/Applications`. On Intel Macs, use the CLI.
 - **CLI Binary**:
   ```bash
   # Apple Silicon (M1/M2/M3/M4)

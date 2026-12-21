@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: headhunter45.NextcloudUploadTool
-PackageVersion: 0.1.0
+PackageVersion: 0.2.1
 Platform:
   - Windows.Desktop
 MinimumOSVersion: 10.0.17763.0
@@ -19,12 +19,12 @@ Installers:
     NestedInstallerFiles:
       - RelativeFilePath: nut.exe
         PortableCommandAlias: nut
-    InstallerUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.1.0/nut-x86_64-pc-windows-msvc.zip
-    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.2.1/nut-x86_64-pc-windows-msvc.zip
+    InstallerSha256: 2b374b469e8560baf7442bcf67d4aae2628cc7e3f65264866ea6e3638dfaa6bb
   - Architecture: x64
     InstallerType: nullsoft
-    InstallerUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.1.0/Nextcloud.Upload.Tool_0.1.0_x64-setup.exe
-    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.2.1/Nextcloud.Upload.Tool_0.2.1_x64-setup.exe
+    InstallerSha256: 7eeb7d6e09a459bbcba994f0f8372c3d41a36f39816e26a980ddc035dbbaa73f
 ManifestType: installer
 ManifestVersion: 1.6.0
 

@@ -82,8 +82,10 @@ CI checkouts need full history (`fetch-depth: 0`) so the tags are available; the
 6. **After the release**, reset `CHANGELOG.md` for the next version (for example `# Changelog for v0.2.2` with no notes) and commit it to `develop`. No `-dev` tag is needed.
 7. **Update the package manifests** in `packaging/` with the release checksums:
    ```bash
-   ./scripts/update-manifests.sh 0.2.1 path/to/SHA256SUMS
+   gh release download v0.2.1 -p SHA256SUMS
+   ./scripts/update-manifests.sh 0.2.1 SHA256SUMS && rm SHA256SUMS
    ```
+   The script exits with status 3 and names the file if any checksum could not be found. Commit the `packaging/` changes to `develop`.
 
 ---
 
