@@ -44,8 +44,11 @@ pub enum ConflictPolicy {
     PreferLocal,
     /// The remote version wins.
     PreferRemote,
-    /// Change nothing and report the conflict for the user to resolve.
-    Skip,
+    /// The version with the later modification time wins. When the times are equal or
+    /// unknown, both are kept (as with [`KeepBoth`](Self::KeepBoth)).
+    NewestWins,
+    /// Change nothing and report the conflict so the user can decide later.
+    Defer,
 }
 
 /// A local folder mapped to a remote folder, with the rules for syncing them.
@@ -185,7 +188,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<FolderPair>(&json).unwrap(), pair);
 
         let minimal = r#"{"id":"p","account_id":"a","local_root":"/l","remote_root":"/r",
-            "mode":"two_way","delete_policy":"never","conflict_policy":"skip"}"#;
+            "mode":"two_way","delete_policy":"never","conflict_policy":"defer"}"#;
         let parsed: FolderPair = serde_json::from_str(minimal).unwrap();
         assert!(parsed.filters.is_empty());
         assert!(parsed.use_default_filters, "defaults on unless turned off");

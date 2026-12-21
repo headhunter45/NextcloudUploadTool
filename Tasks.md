@@ -78,7 +78,6 @@ This document defines the complete project roadmap and task tracking system for 
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
 | [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
 | [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
-| [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Pending     | Feature     |
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Pending     | Feature     |
@@ -123,6 +122,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
 | [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
 | [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
+| [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -941,12 +941,12 @@ Create a new `nextcloud_sync` workspace crate that holds all sync logic in Rust,
 - NUT-031
 
 
-<a id="nut-035" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-035" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Sync Planner (Three-Way Diff)
 
 **ID:** NUT-035  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -954,12 +954,12 @@ Compare a local snapshot, a remote snapshot, and the last-synced state to produc
 
 **Requirements:**
 
-- [ ] Detect, per path, unchanged / created / modified / deleted on each side using size+mtime locally and ETag remotely, with the state DB as the common ancestor
-- [ ] Support the sync modes upload-only, download-only, two-way, upload-mirror, and download-mirror
-- [ ] Support a delete policy (never propagate deletes vs. propagate deletes) independent of the mode
-- [ ] Classify both-sides-changed and modify/delete combinations as conflicts instead of silently picking a side
-- [ ] Output a plan of typed actions (mkdir, upload, download, delete local, delete remote, record state, conflict) with a human-readable itemized summary for dry runs
-- [ ] Exhaustive table-driven unit tests covering every mode × change combination
+- [x] Detect, per path, unchanged / created / modified / deleted on each side using size+mtime locally and ETag remotely, with the state DB as the common ancestor
+- [x] Support the sync modes upload-only, download-only, two-way, upload-mirror, and download-mirror
+- [x] Support a delete policy (never propagate deletes vs. propagate deletes) independent of the mode
+- [x] Classify both-sides-changed and modify/delete combinations as conflicts instead of silently picking a side
+- [x] Output a plan of typed actions (mkdir, upload, download, delete local, delete remote, record state, conflict) with a human-readable itemized summary for dry runs
+- [x] Exhaustive table-driven unit tests covering every mode × change combination
 
 **Dependencies:**
 

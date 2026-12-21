@@ -25,10 +25,12 @@ pub mod filter;
 pub mod local_fs;
 pub mod pair;
 pub mod path;
+pub mod planner;
 pub mod state;
 
 pub use error::{Result, SyncError};
 pub use filter::{DEFAULT_EXCLUDES, FilterAction, FilterRule, FilterSet};
 pub use local_fs::{EntryKind, LocalEntry, LocalFs, StdFs, TEMP_FILE_PREFIX};
 pub use pair::{ConflictPolicy, DeletePolicy, FolderPair, SyncMode};
+pub use planner::{Action, Change, ConflictKind, Plan, PlanCounts, RemoteItem, Resolution, plan};
 pub use state::{SCHEMA_VERSION, StateDb, SyncedEntry};
