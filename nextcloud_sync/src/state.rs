@@ -39,6 +39,13 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (pair_id, path)
     ) WITHOUT ROWID;
     "#,
+    // Version 2: the server's size and checksums, and the local content hash (NUT-052).
+    r#"
+    ALTER TABLE sync_entries ADD COLUMN remote_size INTEGER;
+    -- NULL: not known yet (records from version 1); '': the server had none.
+    ALTER TABLE sync_entries ADD COLUMN remote_checksums TEXT;
+    ALTER TABLE sync_entries ADD COLUMN local_sha1 TEXT;
+    "#,
 ];
 
 /// The newest schema version this code understands.
@@ -58,6 +65,20 @@ pub struct SyncedEntry {
     pub remote_etag: Option<String>,
     /// Remote `oc:fileid` at the last sync.
     pub remote_file_id: Option<u64>,
+    /// Remote size in bytes at the last sync (files only). `None` if not known.
+    #[serde(default)]
+    pub remote_size: Option<u64>,
+    /// The server's checksums at the last sync, exactly as listed (normalized with
+    /// [`normalize_checksums`](nextcloud_client::normalize_checksums)), whatever algorithms
+    /// they use: `Some("")` if the server had none, `None` if not known (records written
+    /// before checksums were tracked). Compared only with the server's current checksums,
+    /// never with [`local_sha1`](Self::local_sha1).
+    #[serde(default)]
+    pub remote_checksums: Option<String>,
+    /// SHA1 (lowercase hex) of the local file's content when it had
+    /// [`local_size`](Self::local_size) and [`local_mtime`](Self::local_mtime), if known.
+    #[serde(default)]
+    pub local_sha1: Option<String>,
     /// When this record was written, in seconds since the Unix epoch.
     pub synced_at: i64,
 }
@@ -72,6 +93,9 @@ impl SyncedEntry {
             local_mtime: None,
             remote_etag: None,
             remote_file_id: None,
+            remote_size: None,
+            remote_checksums: None,
+            local_sha1: None,
             synced_at: to_unix_seconds(SystemTime::now()).unwrap_or(0),
         }
     }
@@ -197,7 +221,8 @@ impl StateDb {
         Ok(self
             .conn()
             .query_row(
-                "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at
+                "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at,
+                        remote_size, remote_checksums, local_sha1
                  FROM sync_entries WHERE pair_id = ?1 AND path = ?2",
                 params![pair_id, path],
                 read_entry,
@@ -210,7 +235,8 @@ impl StateDb {
     pub fn entries(&self, pair_id: &str) -> Result<Vec<SyncedEntry>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
-            "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at
+            "SELECT path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at,
+                        remote_size, remote_checksums, local_sha1
              FROM sync_entries WHERE pair_id = ?1 ORDER BY path",
         )?;
         Ok(stmt
@@ -231,15 +257,19 @@ impl StateDb {
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO sync_entries
-                    (pair_id, path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                    (pair_id, path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at,
+                     remote_size, remote_checksums, local_sha1)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT (pair_id, path) DO UPDATE SET
                     kind = excluded.kind,
                     local_size = excluded.local_size,
                     local_mtime = excluded.local_mtime,
                     remote_etag = excluded.remote_etag,
                     remote_file_id = excluded.remote_file_id,
-                    synced_at = excluded.synced_at",
+                    synced_at = excluded.synced_at,
+                    remote_size = excluded.remote_size,
+                    remote_checksums = excluded.remote_checksums,
+                    local_sha1 = excluded.local_sha1",
             )?;
             for e in entries {
                 stmt.execute(params![
@@ -251,6 +281,9 @@ impl StateDb {
                     e.remote_etag,
                     e.remote_file_id.map(to_sql_int).transpose()?,
                     e.synced_at,
+                    e.remote_size.map(to_sql_int).transpose()?,
+                    e.remote_checksums,
+                    e.local_sha1,
                 ])
                 .map_err(|err| map_missing_pair(err, pair_id))?;
             }
@@ -319,6 +352,9 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<SyncedEntry> {
         remote_etag: row.get(4)?,
         remote_file_id: unsigned(5)?,
         synced_at: row.get(6)?,
+        remote_size: unsigned(7)?,
+        remote_checksums: row.get(8)?,
+        local_sha1: row.get(9)?,
     })
 }
 
@@ -351,6 +387,9 @@ mod tests {
             local_mtime: Some(1_700_000_000),
             remote_etag: Some(etag.into()),
             remote_file_id: Some(42),
+            remote_size: Some(size),
+            remote_checksums: Some(String::new()),
+            local_sha1: Some("da39a3ee5e6b4b0d3255bfef95601890afd80709".into()),
             ..SyncedEntry::new(path, EntryKind::File)
         }
     }
@@ -385,6 +424,36 @@ mod tests {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
+    }
+
+    #[test]
+    fn upgrades_a_version_1_database_and_keeps_its_records() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute_batch(
+            "INSERT INTO folder_pairs VALUES ('p', '{}');
+             INSERT INTO sync_entries
+                (pair_id, path, kind, local_size, local_mtime, remote_etag, remote_file_id, synced_at)
+             VALUES ('p', 'a.txt', 'file', 3, 100, 'e1', 7, 200);",
+        )
+        .unwrap();
+        let db = StateDb::init(conn).unwrap();
+        assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+        let entry = db.entry("p", "a.txt").unwrap().unwrap();
+        assert_eq!(
+            (
+                entry.local_size,
+                entry.remote_etag.as_deref(),
+                entry.remote_file_id
+            ),
+            (Some(3), Some("e1"), Some(7))
+        );
+        assert_eq!(
+            (entry.remote_size, entry.remote_checksums, entry.local_sha1),
+            (None, None, None),
+            "values from before checksums were tracked are unknown"
+        );
     }
 
     #[test]
@@ -428,6 +497,7 @@ mod tests {
         db.record("p", &file("a.txt", 5, "e1")).unwrap();
         db.record("p", &file("a.txt", 7, "e2")).unwrap();
         let entry = db.entry("p", "a.txt").unwrap().unwrap();
+        assert_eq!(entry, file("a.txt", 7, "e2"), "every field round-trips");
         assert_eq!(entry.local_size, Some(7));
         assert_eq!(entry.remote_etag.as_deref(), Some("e2"));
         assert_eq!(entry.remote_file_id, Some(42));

@@ -40,6 +40,8 @@ pub use executor::{
 pub use filter::{DEFAULT_EXCLUDES, FilterAction, FilterRule, FilterSet};
 pub use local_fs::{EntryKind, LocalEntry, LocalFs, StdFs, TEMP_FILE_PREFIX};
 pub use pair::{ConflictPolicy, DeletePolicy, FolderPair, SyncMode};
-pub use planner::{Action, Change, ConflictKind, Plan, PlanCounts, RemoteItem, Resolution, plan};
+pub use planner::{
+    Action, Change, ConflictKind, Plan, PlanCounts, RemoteItem, Resolution, plan, plan_with_hashes,
+};
 pub use remote::{Remote, UploadBody};
 pub use state::{SCHEMA_VERSION, StateDb, SyncedEntry};

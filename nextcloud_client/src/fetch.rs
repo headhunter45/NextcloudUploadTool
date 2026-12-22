@@ -20,6 +20,7 @@ use reqwest::header::{CONTENT_RANGE, ETAG, HeaderMap, IF_RANGE, LAST_MODIFIED, R
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
+use crate::checksum::{Sha1Hasher, normalize_checksums};
 use crate::client::NextcloudClient;
 use crate::error::{NextcloudError, Result};
 use crate::listing::parse_http_date;
@@ -77,6 +78,12 @@ pub struct DownloadResult {
     pub etag: Option<String>,
     /// The remote file's modification time, in Unix seconds.
     pub mtime: Option<i64>,
+    /// SHA1 (40 lowercase hex digits) of the complete file as written, including any
+    /// resumed part.
+    pub sha1: Option<String>,
+    /// The checksums the server returned in its `OC-Checksum` header, normalized with
+    /// [`normalize_checksums`]; `None` when it sent none.
+    pub checksums: Option<String>,
 }
 
 /// What is stored next to a partial file so the download can be resumed safely.
@@ -103,8 +110,17 @@ impl NextcloudClient {
         let response = self.download_request(remote_path, None).await?;
         let info = ResponseInfo::from_headers(response.headers());
         let total = response.content_length();
+        let mut hasher = Sha1Hasher::new();
         let size = self
-            .copy_body(response, writer, 0, total, callback.as_ref(), remote_path)
+            .copy_body(
+                response,
+                writer,
+                0,
+                total,
+                callback.as_ref(),
+                remote_path,
+                &mut hasher,
+            )
             .await?;
         writer.flush().await?;
         Ok(DownloadResult {
@@ -112,6 +128,8 @@ impl NextcloudClient {
             resumed_from: 0,
             etag: info.etag(),
             mtime: info.mtime,
+            sha1: Some(hasher.finish()),
+            checksums: info.checksums,
         })
     }
 
@@ -191,9 +209,30 @@ impl NextcloudClient {
             file
         };
 
-        let size = self
-            .copy_body(response, &mut file, offset, total, callback, remote_path)
-            .await?;
+        let mut hasher = Sha1Hasher::new();
+        if offset > 0 {
+            hash_prefix(&partial, offset, &mut hasher).await?;
+        }
+        let copied = self
+            .copy_body(
+                response,
+                &mut file,
+                offset,
+                total,
+                callback,
+                remote_path,
+                &mut hasher,
+            )
+            .await;
+        let size = match copied {
+            Ok(size) => size,
+            Err(e) => {
+                // Finish writing what arrived (tokio writes in the background), so the
+                // partial file is complete when the caller looks at it or resumes it.
+                let _ = file.flush().await;
+                return Err(e);
+            }
+        };
         file.flush().await?;
         file.sync_all().await?;
         let file = file.into_std().await;
@@ -217,6 +256,8 @@ impl NextcloudClient {
             resumed_from: offset,
             etag: info.etag(),
             mtime: info.mtime,
+            sha1: Some(hasher.finish()),
+            checksums: info.checksums,
         })
     }
 
@@ -269,6 +310,7 @@ impl NextcloudClient {
     /// Streams a response body into `writer`, failing if no data arrives for the stall
     /// timeout or if the body ends before `total` bytes. `offset` bytes are already
     /// written. Returns the total number of bytes, including `offset`.
+    #[allow(clippy::too_many_arguments)] // private helper; grew a hasher for NUT-052
     async fn copy_body<W>(
         &self,
         response: reqwest::Response,
@@ -277,6 +319,7 @@ impl NextcloudClient {
         total: Option<u64>,
         callback: Option<&ProgressCallback>,
         remote_path: &str,
+        hasher: &mut Sha1Hasher,
     ) -> Result<u64>
     where
         W: AsyncWrite + Unpin + ?Sized,
@@ -302,6 +345,7 @@ impl NextcloudClient {
             let Some(chunk) = next else { break };
             let chunk = chunk?;
             writer.write_all(&chunk).await?;
+            hasher.update(&chunk);
             written += chunk.len() as u64;
             notify(ProgressEvent::Progress {
                 bytes_transferred: written,
@@ -327,6 +371,7 @@ impl NextcloudClient {
 struct ResponseInfo {
     raw_etag: Option<String>,
     mtime: Option<i64>,
+    checksums: Option<String>,
 }
 
 impl ResponseInfo {
@@ -337,6 +382,9 @@ impl ResponseInfo {
                 .or_else(|| text("OC-ETag"))
                 .map(str::to_string),
             mtime: text(LAST_MODIFIED.as_str()).and_then(parse_http_date),
+            checksums: text("OC-Checksum")
+                .map(normalize_checksums)
+                .filter(|c| !c.is_empty()),
         }
     }
 
@@ -344,6 +392,22 @@ impl ResponseInfo {
         let etag = self.raw_etag.as_deref()?;
         Some(etag.trim_start_matches("W/").trim_matches('"').to_string())
     }
+}
+
+/// Feeds the first `len` bytes of the partial file at `path` to `hasher`, so a resumed
+/// download's checksum covers the whole file.
+async fn hash_prefix(path: &Path, len: u64, hasher: &mut Sha1Hasher) -> Result<()> {
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(path).await?.take(len);
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer).await?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(())
 }
 
 /// Parses `Content-Range: bytes <start>-<end>/<total>` into the start and the total size
@@ -484,7 +548,7 @@ mod tests {
                     };
                     let etag = remote.lock().unwrap().etag.clone();
                     let response = format!(
-                        "HTTP/1.1 {status} X\r\nETag: \"{etag}\"\r\nLast-Modified: Sun, 06 Nov 1994 08:49:37 GMT\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status} X\r\nETag: \"{etag}\"\r\nLast-Modified: Sun, 06 Nov 1994 08:49:37 GMT\r\nOC-Checksum: md5:FF SHA1:AB\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     let _ = socket.write_all(response.as_bytes()).await;
@@ -569,7 +633,9 @@ mod tests {
                 size: 100_000,
                 resumed_from: 0,
                 etag: Some("v1".into()),
-                mtime: Some(NOV_1994)
+                mtime: Some(NOV_1994),
+                sha1: Some(crate::checksum::sha1_hex(&data)),
+                checksums: Some("MD5:ff SHA1:ab".into()),
             }
         );
         assert_eq!(std::fs::read(&dest).unwrap(), data);
@@ -630,6 +696,11 @@ mod tests {
         assert_eq!(result.size, 200_000);
         assert_eq!(result.resumed_from, partial);
         assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(
+            result.sha1,
+            Some(crate::checksum::sha1_hex(&data)),
+            "the checksum covers the resumed part too"
+        );
         assert_eq!(dir.names(), ["out.bin"]);
 
         let requests = &remote.lock().unwrap().requests;

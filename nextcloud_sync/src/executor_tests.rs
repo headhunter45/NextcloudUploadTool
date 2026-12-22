@@ -3,7 +3,9 @@
 use super::*;
 use crate::local_fs::StdFs;
 use crate::pair::{ConflictPolicy, DeletePolicy};
-use nextcloud_client::{DownloadResult, RemoteEntry, RemoteEntryKind, UploadResult};
+use nextcloud_client::{
+    DownloadResult, RemoteEntry, RemoteEntryKind, UploadResult, oc_checksum, sha1_hex,
+};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
@@ -22,6 +24,8 @@ enum Item {
         etag: String,
         mtime: i64,
         file_id: u64,
+        /// What the uploading client sent as `OC-Checksum` (normalized), if anything.
+        checksums: Option<String>,
     },
 }
 
@@ -41,43 +45,66 @@ impl FakeState {
         self.next
     }
 
+    /// Stores a file as another client would, without a checksum (which clears any).
     fn put(&mut self, path: &str, data: &[u8], mtime: i64) {
+        self.store(path, data, mtime, None, false);
+    }
+
+    /// Stores a file. Like Nextcloud, keeps the checksum sent (or none), and with
+    /// `keep_etag` keeps the old ETag, as happens when a file is overwritten within the
+    /// same second.
+    fn store(
+        &mut self,
+        path: &str,
+        data: &[u8],
+        mtime: i64,
+        checksums: Option<String>,
+        keep_etag: bool,
+    ) {
         let n = self.fresh();
-        let file_id = match self.items.get(path) {
-            Some(Item::File { file_id, .. }) => *file_id,
-            _ => n,
+        let (file_id, old_etag) = match self.items.get(path) {
+            Some(Item::File { file_id, etag, .. }) => (*file_id, Some(etag.clone())),
+            _ => (n, None),
+        };
+        let etag = match old_etag {
+            Some(old) if keep_etag => old,
+            _ => format!("etag{n}"),
         };
         self.items.insert(
             path.to_string(),
             Item::File {
                 data: data.to_vec(),
-                etag: format!("etag{n}"),
+                etag,
                 mtime,
                 file_id,
+                checksums: checksums.map(|c| normalize_checksums(&c)),
             },
         );
     }
 
     fn entry(&self, path: &str, item: &Item) -> RemoteEntry {
-        let (kind, size, mtime, etag, file_id) = match item {
+        let (kind, size, mtime, etag, file_id, checksums) = match item {
             Item::Folder => (
                 RemoteEntryKind::Folder,
                 0,
                 Some(1),
                 Some(format!("d-{path}")),
                 Some(1),
+                None,
             ),
             Item::File {
                 data,
                 etag,
                 mtime,
                 file_id,
+                checksums,
             } => (
                 RemoteEntryKind::File,
                 data.len() as u64,
                 Some(*mtime),
                 Some(etag.clone()),
                 Some(*file_id),
+                checksums.clone(),
             ),
         };
         RemoteEntry {
@@ -88,6 +115,7 @@ impl FakeState {
             etag,
             file_id,
             permissions: None,
+            checksums,
         }
     }
 
@@ -114,6 +142,25 @@ impl FakeRemote {
 
     fn put(&self, path: &str, data: &[u8], mtime: i64) {
         self.state().put(path, data, mtime);
+    }
+
+    /// Overwrites a file in the same second as its last write, as another client that
+    /// sends no checksum: Nextcloud keeps the ETag.
+    fn overwrite_keeping_etag(&self, path: &str, data: &[u8], mtime: i64) {
+        self.state().store(path, data, mtime, None, true);
+    }
+
+    /// Stores a file with the checksums another client sent.
+    fn put_with_checksums(&self, path: &str, data: &[u8], mtime: i64, checksums: &str) {
+        self.state()
+            .store(path, data, mtime, Some(checksums.to_string()), false);
+    }
+
+    fn checksums(&self, path: &str) -> Option<String> {
+        match self.state().items.get(path) {
+            Some(Item::File { checksums, .. }) => checksums.clone(),
+            _ => None,
+        }
     }
 
     fn mkdir(&self, path: &str) {
@@ -244,7 +291,15 @@ impl Remote for FakeRemote {
                 path: path.to_string(),
             });
         }
-        s.put(path, &data, params.mtime.unwrap_or(999));
+        // The real client sends the SHA1 of the bytes as `OC-Checksum`.
+        let checksum = oc_checksum(&sha1_hex(&data));
+        s.store(
+            path,
+            &data,
+            params.mtime.unwrap_or(999),
+            Some(checksum.clone()),
+            false,
+        );
         let Some(Item::File { etag, file_id, .. }) = s.items.get(path) else {
             unreachable!()
         };
@@ -255,6 +310,7 @@ impl Remote for FakeRemote {
             direct_download_url: None,
             etag: Some(etag.clone()),
             file_id: Some(*file_id),
+            checksum: Some(checksum),
         })
     }
 
@@ -265,10 +321,14 @@ impl Remote for FakeRemote {
         _callback: Option<ProgressCallback>,
     ) -> ClientResult<DownloadResult> {
         self.busy(path).await?;
-        let (data, etag, mtime) = match self.state().items.get(path) {
+        let (data, etag, mtime, checksums) = match self.state().items.get(path) {
             Some(Item::File {
-                data, etag, mtime, ..
-            }) => (data.clone(), etag.clone(), *mtime),
+                data,
+                etag,
+                mtime,
+                checksums,
+                ..
+            }) => (data.clone(), etag.clone(), *mtime, checksums.clone()),
             _ => return Err(not_found(path)),
         };
         writer.write_all(&data).await?;
@@ -277,6 +337,8 @@ impl Remote for FakeRemote {
             resumed_from: 0,
             etag: Some(etag),
             mtime: Some(mtime),
+            sha1: Some(sha1_hex(&data)),
+            checksums,
         })
     }
 
@@ -655,12 +717,14 @@ async fn modify_delete_conflicts_keep_the_changed_version() {
     std::fs::remove_file(env.root().join("changed-there.txt")).unwrap();
 
     let summary = env.sync_clean().await;
-    let kinds: Vec<_> = summary.conflicts.iter().map(|c| c.kind).collect();
+    // The conflicts run in parallel, so they can finish in either order.
+    let mut kinds: Vec<_> = summary.conflicts.iter().map(|c| c.kind).collect();
+    kinds.sort_by_key(|k| format!("{k:?}"));
     assert_eq!(
         kinds,
         [
-            ConflictKind::LocalModifiedRemoteDeleted,
-            ConflictKind::LocalDeletedRemoteModified
+            ConflictKind::LocalDeletedRemoteModified,
+            ConflictKind::LocalModifiedRemoteDeleted
         ]
     );
     assert_eq!(
@@ -1082,4 +1146,174 @@ async fn delete_policy_never_restores_deleted_files() {
     assert_eq!((summary.deleted_local, summary.deleted_remote), (0, 0));
     assert_eq!(env.read("keep.txt").unwrap(), b"precious");
     assert_eq!(env.remote.read("/Remote/also.txt").unwrap(), b"also");
+}
+
+// --- Checksums (NUT-052) ---
+
+fn sha1_record(data: &[u8]) -> String {
+    format!("SHA1:{}", sha1_hex(data))
+}
+
+#[tokio::test]
+async fn uploads_record_the_checksum_sent_and_the_local_hash() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.write("a.txt", b"hello", 1_000);
+    env.sync_clean().await;
+    assert_eq!(
+        env.remote.checksums("/Remote/a.txt"),
+        Some(sha1_record(b"hello"))
+    );
+    let entry = env.db.entry("p", "a.txt").unwrap().unwrap();
+    assert_eq!(entry.remote_size, Some(5));
+    assert_eq!(entry.remote_checksums, Some(sha1_record(b"hello")));
+    assert_eq!(entry.local_sha1, Some(sha1_hex(b"hello")));
+}
+
+#[tokio::test]
+async fn a_server_edit_that_keeps_the_etag_is_still_downloaded() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.write("size.txt", b"v1", 1_000);
+    env.write("same-size.txt", b"v1", 1_000);
+    env.sync_clean().await;
+
+    // Another client overwrites both in the same second as our upload, without a
+    // checksum: Nextcloud keeps the ETags. One edit changes the size, the other does not;
+    // both clear our checksum.
+    env.remote
+        .overwrite_keeping_etag("/Remote/size.txt", b"longer v2", 1_000);
+    env.remote
+        .overwrite_keeping_etag("/Remote/same-size.txt", b"v2", 1_000);
+
+    let run = env.sync_clean().await;
+    assert_eq!((run.downloaded, run.uploaded), (2, 0), "{}", run.report());
+    assert_eq!(env.read("size.txt").unwrap(), b"longer v2");
+    assert_eq!(env.read("same-size.txt").unwrap(), b"v2");
+}
+
+#[tokio::test]
+async fn a_downloaded_file_without_a_checksum_stays_in_sync() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.remote
+        .put("/Remote/web.txt", b"uploaded on the web", 1_000);
+    let run = env.sync_clean().await;
+    assert_eq!(run.downloaded, 1);
+    let entry = env.db.entry("p", "web.txt").unwrap().unwrap();
+    assert_eq!(
+        entry.remote_checksums.as_deref(),
+        Some(""),
+        "server had none"
+    );
+    assert_eq!(
+        entry.local_sha1,
+        Some(sha1_hex(b"uploaded on the web")),
+        "hashed while downloading"
+    );
+    assert_eq!(
+        env.remote.checksums("/Remote/web.txt"),
+        None,
+        "never re-uploaded"
+    );
+}
+
+#[tokio::test]
+async fn checksums_from_other_clients_are_compared_only_with_themselves() {
+    let env = Env::new(SyncMode::TwoWay);
+    // A wrong SHA1 and another algorithm: neither matches the content, which is fine as
+    // long as they do not change.
+    env.remote.put_with_checksums(
+        "/Remote/wrong.txt",
+        b"content",
+        1_000,
+        &format!("SHA1:{}", "0".repeat(40)),
+    );
+    env.remote
+        .put_with_checksums("/Remote/md5.txt", b"content", 1_000, "md5:ABC");
+    let run = env.sync_clean().await;
+    assert_eq!((run.downloaded, run.uploaded), (2, 0));
+    let entry = env.db.entry("p", "md5.txt").unwrap().unwrap();
+    assert_eq!(entry.remote_checksums.as_deref(), Some("MD5:abc"));
+}
+
+#[tokio::test]
+async fn same_size_edits_on_both_sides_are_settled_by_the_hash() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.write("same.txt", b"v1", 1_000);
+    env.write("different.txt", b"v1", 1_000);
+    env.write("unknown.txt", b"v1", 1_000);
+    env.sync_clean().await;
+
+    // Both sides end up with the same content, and the other client sent its SHA1.
+    env.write("same.txt", b"v2", 1_100);
+    env.remote
+        .put_with_checksums("/Remote/same.txt", b"v2", 1_100, &sha1_record(b"v2"));
+    // Same size and mtime, different content, server SHA1 says so.
+    env.write("different.txt", b"L2", 1_100);
+    env.remote
+        .put_with_checksums("/Remote/different.txt", b"R2", 1_100, &sha1_record(b"R2"));
+    // Same size and mtime, but the server has no checksum to compare with.
+    env.write("unknown.txt", b"L2", 1_100);
+    env.remote.put("/Remote/unknown.txt", b"R2", 1_100);
+
+    let run = env.sync().await;
+    assert!(run.is_complete(), "{}", run.report());
+    let mut conflicts: Vec<_> = run.conflicts.iter().map(|c| c.path.as_str()).collect();
+    conflicts.sort();
+    assert_eq!(conflicts, ["different.txt", "unknown.txt"]);
+    assert_eq!(
+        run.state_updates, 1,
+        "same.txt only needs its state recorded"
+    );
+    let entry = env.db.entry("p", "same.txt").unwrap().unwrap();
+    assert_eq!(entry.local_sha1, Some(sha1_hex(b"v2")));
+}
+
+#[tokio::test]
+async fn a_touched_file_is_not_uploaded_again() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.write("a.txt", b"hello", 1_000);
+    env.sync_clean().await;
+
+    env.local.set_mtime("a.txt", 2_000).unwrap();
+    let run = env.sync_clean().await;
+    assert_eq!(
+        (run.uploaded, run.state_updates),
+        (0, 1),
+        "{}",
+        run.report()
+    );
+    let entry = env.db.entry("p", "a.txt").unwrap().unwrap();
+    assert_eq!(entry.local_mtime, Some(2_000));
+
+    // A real edit of the same size is still uploaded.
+    env.write("a.txt", b"HELLO", 3_000);
+    let run = env.sync_clean().await;
+    assert_eq!(run.uploaded, 1);
+    assert_eq!(env.remote.read("/Remote/a.txt").unwrap(), b"HELLO");
+}
+
+#[tokio::test]
+async fn records_from_before_checksums_are_filled_in_without_a_transfer() {
+    let env = Env::new(SyncMode::TwoWay);
+    env.write("a.txt", b"hello", 1_000);
+    env.sync_clean().await;
+
+    // What a version-1 database migrated to version 2 looks like.
+    let old = SyncedEntry {
+        remote_size: None,
+        remote_checksums: None,
+        local_sha1: None,
+        ..env.db.entry("p", "a.txt").unwrap().unwrap()
+    };
+    env.db.record("p", &old).unwrap();
+
+    let run = env.sync().await;
+    assert!(run.plan.is_empty(), "{:?}", run.plan);
+    let entry = env.db.entry("p", "a.txt").unwrap().unwrap();
+    assert_eq!(entry.remote_size, Some(5));
+    assert_eq!(entry.remote_checksums, Some(sha1_record(b"hello")));
+
+    // From now on a same-second edit is noticed.
+    env.remote
+        .overwrite_keeping_etag("/Remote/a.txt", b"hello!", 1_000);
+    assert_eq!(env.sync_clean().await.downloaded, 1);
 }

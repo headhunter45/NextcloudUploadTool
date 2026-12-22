@@ -17,6 +17,7 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::checksum::normalize_checksums;
 use crate::client::NextcloudClient;
 use crate::error::{NextcloudError, Result};
 
@@ -34,6 +35,7 @@ const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     <oc:size/>
     <oc:fileid/>
     <oc:permissions/>
+    <oc:checksums/>
   </d:prop>
 </d:propfind>"#;
 
@@ -71,6 +73,13 @@ pub struct RemoteEntry {
     /// Nextcloud permission letters (`oc:permissions`, e.g. `RGDNVW` for a file,
     /// `RGDNVCK` for a folder).
     pub permissions: Option<String>,
+
+    /// The checksums stored with the file (`oc:checksums`, such as `SHA1:<hex>`), normalized
+    /// with [`normalize_checksums`]; `None` when it has none. Nextcloud stores whatever the
+    /// uploading client sent, without verifying it, and clears it when a client overwrites
+    /// the file without one.
+    #[serde(default)]
+    pub checksums: Option<String>,
 }
 
 impl RemoteEntry {
@@ -291,6 +300,7 @@ struct ResponseBuilder {
     etag: Option<String>,
     file_id: Option<u64>,
     permissions: Option<String>,
+    checksums: Option<String>,
 }
 
 /// Properties inside one `<d:propstat>`; kept only if its status is 200.
@@ -304,6 +314,7 @@ struct PropstatBuilder {
     etag: Option<String>,
     file_id: Option<u64>,
     permissions: Option<String>,
+    checksums: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -316,6 +327,7 @@ enum Field {
     Etag,
     FileId,
     Permissions,
+    Checksum,
 }
 
 /// Parses a WebDAV multistatus body into entries. `root_path` is the URL path of the user's
@@ -376,6 +388,7 @@ fn parse_multistatus(xml: &str, root_path: &str) -> Result<Vec<RemoteEntry>> {
                         b"size" => field = Some(Field::OcSize),
                         b"fileid" => field = Some(Field::FileId),
                         b"permissions" => field = Some(Field::Permissions),
+                        b"checksum" => field = Some(Field::Checksum),
                         _ => {}
                     }
                 }
@@ -444,6 +457,14 @@ fn parse_multistatus(xml: &str, root_path: &str) -> Result<Vec<RemoteEntry>> {
                                     }
                                     Field::FileId => p.file_id = value.parse().ok(),
                                     Field::Permissions => p.permissions = Some(value),
+                                    // `oc:checksums` holds one or more `oc:checksum`s.
+                                    Field::Checksum => {
+                                        let all = match p.checksums.take() {
+                                            Some(prev) => format!("{prev} {value}"),
+                                            None => value,
+                                        };
+                                        p.checksums = Some(all);
+                                    }
                                     Field::Href | Field::Status => {}
                                 }
                             }
@@ -464,6 +485,7 @@ fn parse_multistatus(xml: &str, root_path: &str) -> Result<Vec<RemoteEntry>> {
                         r.etag = r.etag.take().or(p.etag);
                         r.file_id = r.file_id.or(p.file_id);
                         r.permissions = r.permissions.take().or(p.permissions);
+                        r.checksums = r.checksums.take().or(p.checksums);
                     }
                 } else if in_ns(DAV_NS)
                     && local == b"response"
@@ -513,6 +535,11 @@ fn build_entry(r: ResponseBuilder, root_path: &str) -> Option<RemoteEntry> {
         etag: r.etag,
         file_id: r.file_id,
         permissions: r.permissions,
+        checksums: r
+            .checksums
+            .as_deref()
+            .map(normalize_checksums)
+            .filter(|c| !c.is_empty()),
     })
 }
 
@@ -562,6 +589,31 @@ mod tests {
         );
         assert_eq!(file.file_id, Some(79));
         assert_eq!(file.permissions.as_deref(), Some("RGDNVW"));
+    }
+
+    #[test]
+    fn parses_checksums_when_present() {
+        let xml = r#"<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+  <d:response><d:href>/remote.php/dav/files/admin/a.txt</d:href>
+    <d:propstat><d:prop><d:getetag>"e1"</d:getetag>
+      <oc:checksums><oc:checksum>sha1:ABCD MD5:EF01</oc:checksum></oc:checksums>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response><d:href>/remote.php/dav/files/admin/b.txt</d:href>
+    <d:propstat><d:prop><d:getetag>"e2"</d:getetag></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+    <d:propstat><d:prop><oc:checksums/></d:prop>
+      <d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+  </d:response>
+  <d:response><d:href>/remote.php/dav/files/admin/c.txt</d:href>
+    <d:propstat><d:prop><oc:checksums><oc:checksum></oc:checksum></oc:checksums></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>"#;
+        let entries = parse_multistatus(xml, ADMIN_ROOT).unwrap();
+        let checksums: Vec<_> = entries.iter().map(|e| e.checksums.as_deref()).collect();
+        assert_eq!(checksums, [Some("MD5:ef01 SHA1:abcd"), None, None]);
     }
 
     #[test]

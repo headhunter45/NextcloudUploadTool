@@ -5,10 +5,9 @@
 //! `scripts/run-integration-tests.sh` does. Without it every scenario returns early and
 //! passes.
 //!
-//! Edits made on both sides use different lengths, and server overwrites wait for a new
-//! second (see [`Harness::remote_put`]): the planner compares size and modification time,
-//! and Nextcloud can keep a file's ETag when it is overwritten within the same second
-//! (NUT-052).
+//! Server edits are made right after the previous write, with no pause: Nextcloud can keep
+//! a file's ETag when it is overwritten within the same second, and the engine must notice
+//! the change from the size and checksums (NUT-052).
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -177,16 +176,9 @@ impl Harness {
         out
     }
 
-    /// Uploads `data` as another client would, creating parent folders as needed.
-    ///
-    /// Overwriting waits just over a second first: Nextcloud keeps a file's ETag when it is
-    /// overwritten within the same second as the previous write, and the planner does not
-    /// yet compare server sizes or checksums, so the edit would be missed. NUT-052 fixes
-    /// that and adds a test without the wait.
+    /// Uploads `data` as another client that sends a SHA1 checksum (as nut and the desktop
+    /// client do), creating parent folders as needed.
     async fn remote_put(&self, path: &str, data: Vec<u8>) {
-        if self.remote_exists(path).await {
-            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-        }
         let parent = path.rsplit_once('/').map_or("", |(dir, _)| dir);
         self.remote_mkdir(parent).await;
         let size = data.len() as u64;
@@ -199,6 +191,36 @@ impl Harness {
             )
             .await
             .unwrap();
+    }
+
+    /// Uploads `data` as a client that sends no checksum (a streaming `PUT`), which clears
+    /// any checksum the file had.
+    async fn remote_put_without_checksum(&self, path: &str, data: Vec<u8>) {
+        let size = data.len() as u64;
+        let stream =
+            futures_util::stream::iter([Ok::<_, std::io::Error>(bytes::Bytes::from(data))]);
+        self.client
+            .upload_stream(&self.pair.remote_path(path), stream, Some(size), None)
+            .await
+            .unwrap();
+    }
+
+    async fn remote_checksums(&self, path: &str) -> Option<String> {
+        self.client
+            .stat(&self.pair.remote_path(path))
+            .await
+            .unwrap()
+            .unwrap()
+            .checksums
+    }
+
+    async fn remote_etag(&self, path: &str) -> Option<String> {
+        self.client
+            .stat(&self.pair.remote_path(path))
+            .await
+            .unwrap()
+            .unwrap()
+            .etag
     }
 
     async fn remote_mkdir(&self, path: &str) {
@@ -301,6 +323,21 @@ async fn initial_upload_with_awkward_names_and_a_chunked_file() {
                 .unwrap();
             assert_eq!((entry.size, entry.mtime), (BIG as u64, Some(1_700_000_400)));
             assert_eq!(p.remote_read("Videos/big.bin").await, big);
+            // The chunked upload stored the SHA1 of the whole file, sent on its final MOVE,
+            // and downloads return it in the OC-Checksum header.
+            let sha1 = format!("SHA1:{}", nextcloud_client::sha1_hex(&big));
+            assert_eq!(p.remote_checksums("Videos/big.bin").await, Some(sha1));
+            let mut sink = Vec::new();
+            let download = p
+                .client
+                .download_to_writer(&p.pair.remote_path("plain.txt"), &mut sink, None)
+                .await
+                .unwrap();
+            assert_eq!(
+                download.checksums,
+                Some(format!("SHA1:{}", nextcloud_client::sha1_hex(b"plain")))
+            );
+            assert_eq!(download.sha1, Some(nextcloud_client::sha1_hex(b"plain")));
         },
     )
     .await;
@@ -675,4 +712,95 @@ async fn an_interrupted_chunked_upload_is_redone() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn same_second_server_edits_are_noticed() {
+    scenario(
+        "same-second",
+        |_| {},
+        |p: Arc<Harness>| async move {
+            // A busy server may take over a second for the first sync, so the setup is
+            // retried with fresh files until at least one overwrite keeps its ETag.
+            let mut dir = String::new();
+            for attempt in 1..=5 {
+                dir = format!("try{attempt}");
+                let kept = same_second_overwrites(&p, &dir).await;
+                eprintln!("attempt {attempt}: overwrites that kept their ETag: {kept:?}");
+                if !kept.is_empty() {
+                    break;
+                }
+                assert!(attempt < 5, "no overwrite kept its ETag in 5 attempts");
+                // Settle this attempt's files before trying again.
+                assert!(p.sync().await.is_complete());
+            }
+            let path = |name: &str| format!("{dir}/{name}");
+
+            // A client that sends no checksum clears ours; one that sends one replaces it.
+            assert_eq!(p.remote_checksums(&path("same-size.txt")).await, None);
+            assert_eq!(
+                p.remote_checksums(&path("with-checksum.txt")).await,
+                Some(format!("SHA1:{}", nextcloud_client::sha1_hex(b"version 2")))
+            );
+
+            let run = p.sync_clean().await;
+            assert_eq!((run.downloaded, run.uploaded), (3, 0), "{}", run.report());
+            assert_eq!(p.read(&path("resized.txt")), b"version 2, longer");
+            assert_eq!(p.read(&path("same-size.txt")), b"version 2");
+            assert_eq!(p.read(&path("with-checksum.txt")), b"version 2");
+
+            // The file downloaded without a checksum is not uploaded again (sync_clean
+            // checked that), and a later edit to it is still noticed.
+            p.remote_put_without_checksum(&path("same-size.txt"), b"version 3!".to_vec())
+                .await;
+            let run = p.sync_clean().await;
+            assert_eq!((run.downloaded, run.uploaded), (1, 0), "{}", run.report());
+            assert_eq!(p.read(&path("same-size.txt")), b"version 3!");
+        },
+    )
+    .await;
+}
+
+/// Creates three files in `dir`, syncs them, and overwrites them on the server right away
+/// as other clients: two that send no checksum (one changing the size) and one that sends
+/// its SHA1. Returns the names whose ETag the server kept.
+async fn same_second_overwrites(p: &Harness, dir: &str) -> Vec<&'static str> {
+    let names = ["resized.txt", "same-size.txt", "with-checksum.txt"];
+    let path = |name: &str| format!("{dir}/{name}");
+    // Start at the beginning of a second, and give the files the current time, as a fresh
+    // edit has: Nextcloud keeps a file's ETag when it is overwritten while its stored
+    // modification time (whole seconds) stays the same.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    tokio::time::sleep(std::time::Duration::from_nanos(
+        1_000_000_000 - u64::from(now.subsec_nanos()) + 10_000_000,
+    ))
+    .await;
+    let second = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    for name in names {
+        p.write(&path(name), b"version 1", second);
+    }
+    let first = p.sync().await;
+    assert_eq!(first.uploaded, 3, "{}", first.report());
+
+    p.remote_put_without_checksum(&path("resized.txt"), b"version 2, longer".to_vec())
+        .await;
+    p.remote_put_without_checksum(&path("same-size.txt"), b"version 2".to_vec())
+        .await;
+    p.remote_put(&path("with-checksum.txt"), b"version 2".to_vec())
+        .await;
+    let mut kept = Vec::new();
+    for name in names {
+        let recorded =
+            p.db.entry(&p.pair.id, &path(name))
+                .unwrap()
+                .unwrap()
+                .remote_etag;
+        if p.remote_etag(&path(name)).await == recorded {
+            kept.push(name);
+        }
+    }
+    kept
 }

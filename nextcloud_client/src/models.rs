@@ -69,4 +69,9 @@ pub struct UploadResult {
     /// The stored file's numeric id, as reported by the server (`OC-FileId`).
     #[serde(default)]
     pub file_id: Option<u64>,
+
+    /// The `OC-Checksum` value sent with the upload (`SHA1:<hex>` of the bytes sent), if
+    /// one was sent. Nextcloud stores it as given.
+    #[serde(default)]
+    pub checksum: Option<String>,
 }

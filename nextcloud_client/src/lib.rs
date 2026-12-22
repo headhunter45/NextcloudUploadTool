@@ -20,6 +20,7 @@ compile_error!("nextcloud_client needs a TLS backend: enable the `native-tls` or
 
 pub mod accounts;
 pub mod auth;
+pub mod checksum;
 pub mod client;
 pub mod config;
 #[cfg(feature = "desktop")]
@@ -43,6 +44,7 @@ pub use auth::{
     initiate_login_flow, poll_login_flow, wait_for_login_flow, LoginFlowInitResponse,
     LoginFlowPollInfo, LoginFlowPollSuccess,
 };
+pub use checksum::{Sha1Hasher, find_sha1, normalize_checksums, oc_checksum, sha1_hex};
 pub use client::{NextcloudClient, ServerStatus};
 pub use config::{AccountCredentials, ClientConfig, DEFAULT_USER_AGENT, VERSION, VERSION_MARKER};
 #[cfg(feature = "desktop")]

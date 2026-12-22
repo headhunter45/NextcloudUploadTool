@@ -86,7 +86,6 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
-| [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Pending     | Bug         |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -128,6 +127,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
+| [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Done   | Bug         |
 
 ---
 
@@ -1379,12 +1379,12 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 - NUT-047
 
 
-<a id="nut-052" class="task" data-status="pending" data-task-type="bug"></a>
+<a id="nut-052" class="task" data-status="done" data-task-type="bug"></a>
 
 ### Detect Same-Second Server Changes with Checksums
 
 **ID:** NUT-052  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Bug
 
 **Description:**  
@@ -1396,15 +1396,15 @@ The state database keeps two separate things per file: the server's checksum exa
 
 **Requirements:**
 
-- [ ] Every upload sends `OC-Checksum: SHA1:<hex>`: single `PUT` uploads hash the file first; chunked uploads hash the bytes as they are sent and send the checksum on the final `MOVE`, so large files are read once and the checksum always matches the bytes uploaded
-- [ ] Folder listings request `oc:checksums` and expose the SHA1 (if any) on remote entries; downloads read the `OC-Checksum` header
-- [ ] The state database records, per file, the server's size and its checksum string exactly as returned (all algorithms, or none) alongside the ETag, and separately our content SHA1 together with the local size and modification time it was computed for; after an upload the recorded server checksum is the `SHA1:` value we sent, after a download it is whatever the server returned (possibly none) while our SHA1 is computed from the downloaded bytes; bump the schema version and migrate existing databases (existing rows get "server checksum unknown", which is filled in from the next listing without counting as a change)
-- [ ] Hashes come for free during uploads and downloads and are reused while the local size and modification time are unchanged; unchanged files are never re-read
-- [ ] The planner counts a server file as unchanged only if its ETag, size and checksum string all match what the database recorded for the server; our local SHA1 is never compared with the recorded server checksum for this (a downloaded file without a checksum stays unchanged while its ETag and size match and it still has none, and is never re-uploaded because of it)
-- [ ] When both sides changed and the sizes match, hash the local file (or reuse its stored hash) and compare it with the server's current `SHA1:` checksum: equal means in sync and only the state is recorded; different means a conflict; if the server has no SHA1 (none, or only other algorithms) the contents can't be compared without downloading, so it is a conflict
-- [ ] Optionally, a local file whose modification time changed but whose size and stored hash still match is not re-uploaded
-- [ ] Unit tests for the planner rules and the migration; an integration test on the real server that overwrites a synced file in the same second with the same ETag and confirms the change is detected
-- [ ] Update `docs/cli-reference.md` (how changes are detected) and CHANGELOG.md
+- [x] Every upload sends `OC-Checksum: SHA1:<hex>`: single `PUT` uploads hash the file first; chunked uploads hash the bytes as they are sent and send the checksum on the final `MOVE`, so large files are read once and the checksum always matches the bytes uploaded
+- [x] Folder listings request `oc:checksums` and expose the SHA1 (if any) on remote entries; downloads read the `OC-Checksum` header
+- [x] The state database records, per file, the server's size and its checksum string exactly as returned (all algorithms, or none) alongside the ETag, and separately our content SHA1 together with the local size and modification time it was computed for; after an upload the recorded server checksum is the `SHA1:` value we sent, after a download it is whatever the server returned (possibly none) while our SHA1 is computed from the downloaded bytes; bump the schema version and migrate existing databases (existing rows get "server checksum unknown", which is filled in from the next listing without counting as a change)
+- [x] Hashes come for free during uploads and downloads and are reused while the local size and modification time are unchanged; unchanged files are never re-read
+- [x] The planner counts a server file as unchanged only if its ETag, size and checksum string all match what the database recorded for the server; our local SHA1 is never compared with the recorded server checksum for this (a downloaded file without a checksum stays unchanged while its ETag and size match and it still has none, and is never re-uploaded because of it)
+- [x] When both sides changed and the sizes match, hash the local file (or reuse its stored hash) and compare it with the server's current `SHA1:` checksum: equal means in sync and only the state is recorded; different means a conflict; if the server has no SHA1 (none, or only other algorithms) the contents can't be compared without downloading, so it is a conflict
+- [x] Optionally, a local file whose modification time changed but whose size and stored hash still match is not re-uploaded
+- [x] Unit tests for the planner rules and the migration; an integration test on the real server that overwrites a synced file in the same second with the same ETag and confirms the change is detected
+- [x] Update `docs/cli-reference.md` (how changes are detected) and CHANGELOG.md
 
 **Dependencies:**
 

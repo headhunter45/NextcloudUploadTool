@@ -46,8 +46,8 @@ use std::time::SystemTime;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use nextcloud_client::{
-    DownloadOptions, NextcloudError, ProgressCallback, ProgressEvent, UploadParams,
-    UploadPrecondition,
+    DownloadOptions, NextcloudError, ProgressCallback, ProgressEvent, Sha1Hasher, UploadParams,
+    UploadPrecondition, find_sha1, normalize_checksums,
 };
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, ReadBuf};
@@ -288,7 +288,29 @@ pub async fn sync_pair<R: Remote>(
         scan_local(&local, pair, &filters, !base.is_empty(), options.dry_run).await?;
     let remote_entries = scan_remote(remote, pair, !base.is_empty(), options.dry_run).await?;
 
-    let plan = planner::plan(pair, &local_entries, &remote_entries, &base)?;
+    let (plan, local_entries, remote_entries, base, hashes) = {
+        let (fs, pair) = (local.clone(), pair.clone());
+        blocking(move || {
+            // Local files are hashed only when the planner needs a hash to decide.
+            let mut hashes: HashMap<String, String> = HashMap::new();
+            let plan = planner::plan_with_hashes(
+                &pair,
+                &local_entries,
+                &remote_entries,
+                &base,
+                &mut |entry| {
+                    if let Some(known) = hashes.get(&entry.path) {
+                        return Some(known.clone());
+                    }
+                    let sha1 = hash_local_file(&*fs, entry)?;
+                    hashes.insert(entry.path.clone(), sha1.clone());
+                    Some(sha1)
+                },
+            )?;
+            Ok((plan, local_entries, remote_entries, base, hashes))
+        })
+        .await?
+    };
     let events = options.events.clone();
     emit(
         &events,
@@ -302,11 +324,14 @@ pub async fn sync_pair<R: Remote>(
         ..Default::default()
     };
     if !options.dry_run {
+        backfill_remote_state(db, pair, &plan, &base, &remote_entries)?;
         let exec = Executor {
             remote,
             local,
             db,
             pair,
+            base: base.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            hashes,
             local_snapshot: local_entries
                 .into_iter()
                 .map(|e| (e.path.clone(), e))
@@ -425,6 +450,61 @@ async fn scan_remote<R: Remote>(
     }
 }
 
+/// The SHA1 of a local file's content, or `None` if it cannot be read or no longer matches
+/// `entry` (its size or modification time changed) once read.
+fn hash_local_file(fs: &dyn LocalFs, entry: &LocalEntry) -> Option<String> {
+    let mut reader = fs.open_read(&entry.path).ok()?;
+    let mut hasher = Sha1Hasher::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buffer[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    (fs.stat(&entry.path).ok()?.as_ref() == Some(entry)).then(|| hasher.finish())
+}
+
+/// The recorded form of the server's checksums: normalized, and `""` for none.
+fn recorded_checksums(checksums: Option<&str>) -> String {
+    checksums.map(normalize_checksums).unwrap_or_default()
+}
+
+/// Fills in the server size and checksums of records written before they were tracked,
+/// for files the plan leaves alone whose ETag still matches, so that later changes to
+/// them are noticed without this counting as a change.
+fn backfill_remote_state(
+    db: &StateDb,
+    pair: &FolderPair,
+    plan: &Plan,
+    base: &[SyncedEntry],
+    remote: &[RemoteItem],
+) -> Result<()> {
+    let planned: std::collections::HashSet<&str> = plan.actions.iter().map(Action::path).collect();
+    let remote: HashMap<&str, &RemoteItem> = remote.iter().map(|r| (r.path.as_str(), r)).collect();
+    let updates: Vec<SyncedEntry> = base
+        .iter()
+        .filter(|b| b.kind == EntryKind::File && !planned.contains(b.path.as_str()))
+        .filter(|b| b.remote_size.is_none() || b.remote_checksums.is_none())
+        .filter_map(|b| {
+            let r = remote.get(b.path.as_str())?;
+            (r.kind == EntryKind::File && r.etag.is_some() && r.etag == b.remote_etag).then(|| {
+                SyncedEntry {
+                    remote_size: Some(r.size),
+                    remote_checksums: Some(recorded_checksums(r.checksums.as_deref())),
+                    ..b.clone()
+                }
+            })
+        })
+        .collect();
+    if !updates.is_empty() {
+        db.record_all(&pair.id, &updates)?;
+    }
+    Ok(())
+}
+
 /// Runs blocking local file system work off the async threads.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T> + Send + 'static,
@@ -489,6 +569,10 @@ struct Executor<'a, R: Remote> {
     local: Arc<dyn LocalFs>,
     db: &'a StateDb,
     pair: &'a FolderPair,
+    /// The records the plan was made against.
+    base: HashMap<String, SyncedEntry>,
+    /// Local content hashes computed while planning, valid for the local snapshot.
+    hashes: HashMap<String, String>,
     /// What the scans saw; the plan is based on these.
     local_snapshot: HashMap<String, LocalEntry>,
     remote_snapshot: HashMap<String, RemoteItem>,
@@ -748,6 +832,13 @@ impl<R: Remote> Executor<'_, R> {
         entry.local_mtime = current.mtime;
         entry.remote_etag = result.etag;
         entry.remote_file_id = result.file_id;
+        entry.remote_size = Some(current.size);
+        entry.remote_checksums = Some(recorded_checksums(result.checksum.as_deref()));
+        // The checksum is of the bytes sent; it describes the local file only if that did
+        // not change during the upload.
+        if self.local_stat(path).await?.as_ref() == Some(&current) {
+            entry.local_sha1 = result.checksum.as_deref().and_then(find_sha1);
+        }
         self.db.record(&self.pair.id, &entry)?;
         Ok(current.size)
     }
@@ -793,11 +884,23 @@ impl<R: Remote> Executor<'_, R> {
             .local_stat(path)
             .await?
             .ok_or_else(|| NotDone::Failed("downloaded file disappeared".into()))?;
+        let scanned = self.remote_snapshot.get(path);
+        // Prefer the listing's checksums when the download is the version that was listed;
+        // otherwise use what the download response said.
+        let checksums = match scanned {
+            Some(r) if r.etag.is_some() && r.etag == result.etag => r.checksums.clone(),
+            _ => result.checksums.clone(),
+        };
         let mut entry = SyncedEntry::new(path, EntryKind::File);
         entry.local_size = Some(written.size);
         entry.local_mtime = written.mtime;
         entry.remote_etag = result.etag;
-        entry.remote_file_id = self.remote_snapshot.get(path).and_then(|r| r.file_id);
+        entry.remote_file_id = scanned.and_then(|r| r.file_id);
+        entry.remote_size = Some(result.size);
+        entry.remote_checksums = Some(recorded_checksums(checksums.as_deref()));
+        if written.size == result.size {
+            entry.local_sha1 = result.sha1.clone();
+        }
         self.db.record(&self.pair.id, &entry)?;
         Ok(result.size)
     }
@@ -875,10 +978,21 @@ impl<R: Remote> Executor<'_, R> {
         {
             entry.local_size = Some(l.size);
             entry.local_mtime = l.mtime;
+            entry.local_sha1 = self.hashes.get(path).cloned().or_else(|| {
+                // Keep a known hash while the file is as it was recorded.
+                self.base
+                    .get(path)
+                    .filter(|b| b.local_size == Some(l.size) && b.local_mtime == l.mtime)
+                    .and_then(|b| b.local_sha1.clone())
+            });
         }
         if let Some(r) = self.remote_snapshot.get(path) {
             entry.remote_etag = r.etag.clone();
             entry.remote_file_id = r.file_id;
+            if kind == EntryKind::File {
+                entry.remote_size = Some(r.size);
+                entry.remote_checksums = Some(recorded_checksums(r.checksums.as_deref()));
+            }
         }
         self.db.record(&self.pair.id, &entry)?;
         Ok(())

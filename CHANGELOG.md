@@ -10,6 +10,7 @@
 
 ## Fixed
 
+- **Sync notices server edits made within a second of the last write.** Nextcloud can keep a file's ETag when it is overwritten within the same second, even when its content and size change, so `nut sync` could miss another client's edit and leave the old version in place. Sync now also compares the server's size and checksums with the last run, and settles files changed on both sides with the same size by comparing content hashes instead of modification times. A file whose modification time changed but whose content did not is no longer uploaded again. Existing sync state is upgraded automatically.
 - **Files and folders with `#`, `?` or `%` in their names upload correctly.** Previously everything from a `#` or `?` onward was dropped, so `report#1.pdf` was uploaded as `report` (and `report#2.pdf` then overwrote it), and a `%` could turn into a different character. Each part of the remote path is now encoded on its own, for single uploads, chunked uploads and folder creation, in both the CLI and the desktop app.
 - **Package manifests now carry every checksum.** The Homebrew cask and the winget desktop installer entry were left with placeholder checksums of zeros. `scripts/update-manifests.sh` now fills them in from `SHA256SUMS`, and it warns and exits with an error instead of quietly writing zeros when a checksum is missing.
 - The README's CI badge now points at this repository and shows the status of `develop`.
@@ -27,6 +28,7 @@
 
 ## Changed
 
+- **Uploads send a SHA1 checksum.** `nut`, the desktop app and the sync engine send the SHA1 of each uploaded file as `OC-Checksum` (uploads from standard input excepted), which Nextcloud stores and shows in file listings, as its own clients do. Small files are read once; large files are hashed while their chunks are sent, so the checksum always matches the uploaded bytes. Downloads in the client library report the SHA1 of the file received and the server's checksums, and listings include each file's checksums.
 - **Uploaded files keep their original modification time.** `nut` and the desktop app now tell Nextcloud each file's local modification time, so uploads show when the file was last changed instead of when it was uploaded, as Nextcloud's own clients and web uploads do. Uploads from standard input are unchanged.
 - **The `nextcloud_client` library now builds for Android.** Account storage takes a config directory and a pluggable secret store (`AccountStore`, `SecretStore`), login no longer opens a browser from inside the library, and a `rustls` feature replaces OpenSSL on mobile targets. Desktop keyring, config-directory and browser support moved behind a default `desktop` feature, so the CLI and desktop app behave as before.
 - **The Homebrew cask is Apple Silicon only**, matching the desktop builds that are published. Intel Macs can still install the `nut` CLI.

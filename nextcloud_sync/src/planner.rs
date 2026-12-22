@@ -5,16 +5,22 @@
 //! using the [`StateDb`](crate::StateDb) record as the common ancestor:
 //!
 //! - locally, a file is unchanged when its size and modification time match the record
-//!   (rsync's "quick check");
-//! - remotely, a file is unchanged when its ETag matches the record.
+//!   (rsync's "quick check"); a file whose modification time changed but whose size and
+//!   content hash still match the record is unchanged too (it was only touched);
+//! - remotely, a file is unchanged when its ETag, size and checksums all match the record.
+//!   Nextcloud can keep a file's ETag when it is overwritten within the same second, so
+//!   the ETag alone is not enough. Checksums are compared only with the checksums recorded
+//!   for the server (a file downloaded without any stays unchanged while it still has
+//!   none), never with the local hash.
 //!
 //! The pair's [`SyncMode`] and [`DeletePolicy`] then decide what to do. When both sides
 //! changed in ways that cannot both be kept automatically, the planner emits a
 //! [`Action::Conflict`] carrying the [`Resolution`] chosen by the pair's
 //! [`ConflictPolicy`], instead of silently picking a side.
 //!
-//! The planner only plans: it performs no I/O, so it is fully testable and its output can
-//! be shown as a dry run ([`Plan::summary`]).
+//! The planner only plans: apart from the local content hashes it asks for through a
+//! callback ([`plan_with_hashes`]), it performs no I/O, so it is fully testable and its
+//! output can be shown as a dry run ([`Plan::summary`]).
 //!
 //! ## Decisions for files
 //!
@@ -35,8 +41,12 @@
 //! | `M`, `D` | conflict / upload | upload | conflict / – | upload | delete local / – |
 //! | `D`, `M` | conflict / download | conflict / – | download | delete remote / – | download |
 //!
-//! `C`,`C` and `M`,`M` are not conflicts when both files have the same size and
-//! modification time: they are taken to be identical and only the state is recorded.
+//! `C`,`C` and `M`,`M` are not conflicts when both files are identical; then only the state
+//! is recorded. They are identical when they have the same size and the local file's SHA1
+//! matches the server's `SHA1:` checksum. Without a server SHA1 the contents cannot be
+//! compared without downloading: `M`,`M` is then a conflict, and `C`,`C` (typically the
+//! first sync of folders that were copied to both sides) falls back to the same size and
+//! modification time.
 //! A path that is a file on one side and a folder on the other is always a conflict.
 //!
 //! ## Folders
@@ -51,7 +61,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nextcloud_client::{RemoteEntry, RemoteEntryKind};
+use nextcloud_client::{RemoteEntry, RemoteEntryKind, find_sha1};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
@@ -70,9 +80,18 @@ pub struct RemoteItem {
     pub mtime: Option<i64>,
     pub etag: Option<String>,
     pub file_id: Option<u64>,
+    /// The server's checksums, normalized (see [`RemoteEntry::checksums`]); `None` if the
+    /// file has none.
+    #[serde(default)]
+    pub checksums: Option<String>,
 }
 
 impl RemoteItem {
+    /// The server's SHA1 checksum (lowercase hex), if it has one.
+    pub fn sha1(&self) -> Option<String> {
+        self.checksums.as_deref().and_then(find_sha1)
+    }
+
     /// Converts a listing entry to a pair-relative item. Returns `None` for the pair's
     /// remote root itself and for entries outside it.
     pub fn from_entry(pair: &FolderPair, entry: &RemoteEntry) -> Option<Self> {
@@ -90,6 +109,7 @@ impl RemoteItem {
             mtime: entry.mtime,
             etag: entry.etag.clone(),
             file_id: entry.file_id,
+            checksums: entry.checksums.clone(),
         })
     }
 }
@@ -349,6 +369,21 @@ pub fn plan(
     remote: &[RemoteItem],
     base: &[SyncedEntry],
 ) -> Result<Plan> {
+    plan_with_hashes(pair, local, remote, base, &mut |_| None)
+}
+
+/// Like [`plan`], with `hash` giving the SHA1 (lowercase hex) of a local file's content,
+/// or `None` if it cannot be read or changed while it was read. It is called only when a
+/// hash decides the outcome: a file whose modification time changed but whose size did
+/// not, and a file that changed on both sides with the same size where the server has a
+/// SHA1.
+pub fn plan_with_hashes(
+    pair: &FolderPair,
+    local: &[LocalEntry],
+    remote: &[RemoteItem],
+    base: &[SyncedEntry],
+    hash: &mut dyn FnMut(&LocalEntry) -> Option<String>,
+) -> Result<Plan> {
     let filters = pair.filter_set()?;
 
     let local: BTreeMap<&str, &LocalEntry> = local.iter().map(|e| (e.path.as_str(), e)).collect();
@@ -376,7 +411,7 @@ pub fn plan(
         if !filters.allows(p, is_dir) {
             continue;
         }
-        if let Some(action) = decide(pair, p, l, r, b) {
+        if let Some(action) = decide(pair, p, l, r, b, hash) {
             actions.push(action);
         }
     }
@@ -424,10 +459,22 @@ fn remote_change(r: Option<&RemoteItem>, b: Option<&SyncedEntry>) -> Change {
         (Some(r), Some(b)) => {
             if r.kind != b.kind {
                 Change::Modified
-            } else if r.kind == EntryKind::Folder || (r.etag.is_some() && r.etag == b.remote_etag) {
+            } else if r.kind == EntryKind::Folder {
                 Change::Unchanged
             } else {
-                Change::Modified
+                // Unknown recorded values (records from before they were tracked) do not
+                // count as changes.
+                let etag = r.etag.is_some() && r.etag == b.remote_etag;
+                let size = b.remote_size.is_none_or(|s| s == r.size);
+                let checksums = b
+                    .remote_checksums
+                    .as_deref()
+                    .is_none_or(|c| c == r.checksums.as_deref().unwrap_or(""));
+                if etag && size && checksums {
+                    Change::Unchanged
+                } else {
+                    Change::Modified
+                }
             }
         }
     }
@@ -544,6 +591,7 @@ fn decide(
     l: Option<&LocalEntry>,
     r: Option<&RemoteItem>,
     b: Option<&SyncedEntry>,
+    hash: &mut dyn FnMut(&LocalEntry) -> Option<String>,
 ) -> Option<Action> {
     let path = path.to_string();
 
@@ -559,15 +607,44 @@ fn decide(
         ));
     }
 
-    let lc = local_change(l, b);
+    let mut lc = local_change(l, b);
     let rc = remote_change(r, b);
+
+    // Only touched: the modification time changed, but the size and content did not.
+    let mut touched = false;
+    if lc == Change::Modified
+        && let (Some(l), Some(b)) = (l, b)
+        && l.kind == EntryKind::File
+        && b.kind == EntryKind::File
+        && b.local_size == Some(l.size)
+        && let Some(known) = b.local_sha1.as_deref()
+        && hash(l).as_deref() == Some(known)
+    {
+        lc = Change::Unchanged;
+        touched = true;
+    }
+
+    let both_changed = matches!(
+        (lc, rc),
+        (Change::Created, Change::Created) | (Change::Modified, Change::Modified)
+    );
     let identical = match (l, r) {
+        _ if !both_changed => false,
         (Some(l), Some(r)) if l.kind == EntryKind::Folder => r.kind == EntryKind::Folder,
-        (Some(l), Some(r)) => l.size == r.size && l.mtime.is_some() && l.mtime == r.mtime,
+        (Some(l), Some(r)) if l.size != r.size => false,
+        (Some(l), Some(r)) => match r.sha1() {
+            Some(server) => hash(l).as_deref() == Some(server.as_str()),
+            None => lc == Change::Created && l.mtime.is_some() && l.mtime == r.mtime,
+        },
         _ => false,
     };
 
     match outcome(pair.mode, pair.delete_policy, lc, rc, identical) {
+        // A touched file needs its new modification time recorded.
+        Outcome::Nothing if touched => Some(Action::RecordState {
+            path,
+            kind: EntryKind::File,
+        }),
         Outcome::Nothing => None,
         Outcome::Forget => Some(Action::ForgetState { path }),
         Outcome::Record => {
@@ -838,6 +915,7 @@ mod tests {
             mtime: Some(mtime),
             etag: Some(etag.into()),
             file_id: Some(1),
+            checksums: None,
         }
     }
 
@@ -849,6 +927,7 @@ mod tests {
             mtime: Some(1),
             etag: Some(format!("dir-{path}")),
             file_id: Some(2),
+            checksums: None,
         }
     }
 
@@ -960,6 +1039,97 @@ mod tests {
     }
 
     #[test]
+    fn server_files_change_with_their_etag_size_or_checksums() {
+        let p = pair(SyncMode::TwoWay, DeletePolicy::Propagate);
+        let local = [local_file("f", 10, 100)];
+        let recorded = |size: Option<u64>, checksums: Option<&str>| SyncedEntry {
+            remote_size: size,
+            remote_checksums: checksums.map(str::to_string),
+            ..base_file("f")
+        };
+        let server = |size: u64, checksums: Option<&str>| RemoteItem {
+            checksums: checksums.map(str::to_string),
+            ..remote_file("f", size, 100, "e0")
+        };
+        let sha = format!("SHA1:{}", "a".repeat(40));
+        let never_hash = &mut |_: &LocalEntry| -> Option<String> {
+            panic!("the local file is unchanged; nothing needs hashing")
+        };
+        let mut check = |b: SyncedEntry, r: RemoteItem, downloads: bool| {
+            let plan = plan_with_hashes(
+                &p,
+                &local,
+                std::slice::from_ref(&r),
+                std::slice::from_ref(&b),
+                never_hash,
+            )
+            .unwrap();
+            assert_eq!(
+                matches!(plan.actions[..], [Action::Download { .. }]),
+                downloads,
+                "record {b:?}, server {r:?}: {:?}",
+                plan.actions
+            );
+        };
+
+        // Same ETag (as after a same-second overwrite) but another size.
+        check(recorded(Some(10), Some("")), server(12, None), true);
+        // Same ETag and size, but our checksum is gone or replaced.
+        check(recorded(Some(10), Some(&sha)), server(10, None), true);
+        check(
+            recorded(Some(10), Some(&sha)),
+            server(10, Some("MD5:01")),
+            true,
+        );
+        // Downloaded without a checksum, and still without one: unchanged.
+        check(recorded(Some(10), Some("")), server(10, None), false);
+        // ... until one appears.
+        check(recorded(Some(10), Some("")), server(10, Some(&sha)), true);
+        // Unknown recorded values (records from before they were tracked) are not changes.
+        check(recorded(None, None), server(12, Some(&sha)), false);
+        // Everything as recorded.
+        check(
+            recorded(Some(10), Some(&sha)),
+            server(10, Some(&sha)),
+            false,
+        );
+    }
+
+    #[test]
+    fn a_touched_file_is_only_recorded() {
+        let p = pair(SyncMode::TwoWay, DeletePolicy::Propagate);
+        let b = SyncedEntry {
+            local_sha1: Some("a".repeat(40)),
+            ..base_file("f")
+        };
+        let r = [remote_file("f", 10, 100, "e0")];
+        let touched = [local_file("f", 10, 999)];
+
+        let same = plan_with_hashes(&p, &touched, &r, std::slice::from_ref(&b), &mut |_| {
+            Some("a".repeat(40))
+        })
+        .unwrap();
+        assert_eq!(
+            same.actions,
+            [Action::RecordState {
+                path: "f".into(),
+                kind: EntryKind::File
+            }]
+        );
+        let edited = plan_with_hashes(&p, &touched, &r, std::slice::from_ref(&b), &mut |_| {
+            Some("b".repeat(40))
+        })
+        .unwrap();
+        assert!(matches!(edited.actions[..], [Action::Upload { .. }]));
+        // A size change is a change without hashing anything.
+        let grown = plan_with_hashes(&p, &[local_file("f", 11, 999)], &r, &[b], &mut |_| {
+            panic!("the size already shows the change")
+        })
+        .unwrap();
+        assert!(matches!(grown.actions[..], [Action::Upload { .. }]));
+    }
+
+    #[test]
     fn identical_files_are_recorded_not_conflicted() {
         let p = pair(SyncMode::TwoWay, DeletePolicy::Propagate);
         // Created on both sides with the same size and mtime (e.g. the first sync of two
@@ -979,15 +1149,42 @@ mod tests {
             }]
         );
 
-        // Modified on both sides to the same content.
-        let plan2 = plan(
+        // Modified on both sides to the same content: the local hash matches the server's
+        // SHA1.
+        let server = RemoteItem {
+            checksums: Some(format!("MD5:00 SHA1:{}", "a".repeat(40))),
+            ..remote_file("f", 7, 70, "e9")
+        };
+        let plan2 = plan_with_hashes(
+            &p,
+            &[local_file("f", 7, 70)],
+            std::slice::from_ref(&server),
+            &[base_file("f")],
+            &mut |_| Some("a".repeat(40)),
+        )
+        .unwrap();
+        assert!(matches!(plan2.actions[..], [Action::RecordState { .. }]));
+
+        // A different hash, or no server SHA1, is a conflict even with the same size and
+        // mtime (two edits in the same second, NUT-052).
+        let plan2b = plan_with_hashes(
+            &p,
+            &[local_file("f", 7, 70)],
+            &[server],
+            &[base_file("f")],
+            &mut |_| Some("b".repeat(40)),
+        )
+        .unwrap();
+        assert!(matches!(plan2b.actions[..], [Action::Conflict { .. }]));
+        let plan2c = plan_with_hashes(
             &p,
             &[local_file("f", 7, 70)],
             &[remote_file("f", 7, 70, "e9")],
             &[base_file("f")],
+            &mut |_| panic!("nothing to compare the hash with"),
         )
         .unwrap();
-        assert!(matches!(plan2.actions[..], [Action::RecordState { .. }]));
+        assert!(matches!(plan2c.actions[..], [Action::Conflict { .. }]));
 
         // Same size, different mtime: not identical.
         let plan3 = plan(
@@ -1267,6 +1464,7 @@ mod tests {
             etag: Some("e".into()),
             file_id: Some(4),
             permissions: None,
+            checksums: None,
         };
         let item =
             RemoteItem::from_entry(&p, &entry("/Remote/a/b.txt", RemoteEntryKind::File)).unwrap();

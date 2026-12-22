@@ -170,6 +170,14 @@ With `-i` (and in a dry run) each change is printed on one line:
 
 `>` sends to the server, `<` brings to the local folder, `+` creates a folder, `-` deletes, and `!` is a conflict. A change that could not be made ends with `[skipped: …]`, `[failed: …]`, or `[left for you to resolve]`.
 
+### How changes are detected
+- **Local files** count as changed when their size or modification time differs from the last run. A file that was only touched (new modification time, same size and content) is not uploaded again; its new time is just recorded.
+- **Server files** count as changed when their ETag, size or checksums differ from the last run. The ETag alone is not enough: Nextcloud can keep a file's ETag when it is overwritten within the same second.
+- **Checksums:** every upload sends the SHA1 of the file as `OC-Checksum`, which Nextcloud stores and lists. A client that later overwrites the file without a checksum clears it, and one that sends its own replaces it, so a same-second edit by another client is still noticed. A file that had no checksum when it was downloaded stays unchanged while it still has none. Checksums sent by other clients are only compared with what the server listed before, so a wrong or unfamiliar one does no harm. Nextcloud does not verify checksums.
+- **Changed on both sides with the same size:** the local file's SHA1 is compared with the server's. If they match, the file is in sync and only its state is recorded; if they differ, or the server has no SHA1 to compare with, it is a conflict.
+- Hashes are computed while files are uploaded or downloaded and kept in the pair's state database, so unchanged files are never read again; a file is hashed separately only when a comparison needs it.
+- One case remains undetectable without downloading: a file that never had a checksum, overwritten twice within the same second by clients that send none, with its size unchanged.
+
 ### Safety
 - Nothing changed after the run started is overwritten or deleted: such a file is skipped and picked up by the next run.
 - A failed file does not stop the run; it is reported and retried next time.
