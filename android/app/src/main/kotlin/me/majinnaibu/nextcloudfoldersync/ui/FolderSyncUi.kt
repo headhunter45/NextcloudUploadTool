@@ -1,10 +1,12 @@
 package me.majinnaibu.nextcloudfoldersync.ui
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -22,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import me.majinnaibu.nextcloudfoldersync.R
 
 private enum class Tab(
@@ -34,6 +37,11 @@ private enum class Tab(
     SETTINGS("settings", R.string.settings_title, R.drawable.ic_settings),
 }
 
+private const val ADD_ACCOUNT_ROUTE = "add-account?${AddAccountViewModel.SERVER}={${AddAccountViewModel.SERVER}}"
+
+private fun addAccountRoute(server: String?) =
+    "add-account?${AddAccountViewModel.SERVER}=${Uri.encode(server.orEmpty())}"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderSyncUi() {
@@ -44,10 +52,22 @@ fun FolderSyncUi() {
     FolderSyncTheme(themeMode ?: return) {
         val navController = rememberNavController()
         val route = navController.currentBackStackEntryAsState().value?.destination?.route
-        val current = Tab.entries.find { it.route == route } ?: Tab.FOLDERS
+        val adding = route == ADD_ACCOUNT_ROUTE
+        val current = if (adding) Tab.ACCOUNTS else Tab.entries.find { it.route == route } ?: Tab.FOLDERS
 
         Scaffold(
-            topBar = { TopAppBar(title = { Text(stringResource(current.title)) }) },
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(if (adding) R.string.add_account else current.title)) },
+                    navigationIcon = {
+                        if (adding) {
+                            IconButton({ navController.popBackStack(Tab.ACCOUNTS.route, inclusive = false) }) {
+                                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+                            }
+                        }
+                    },
+                )
+            },
             bottomBar = {
                 NavigationBar {
                     for (tab in Tab.entries) {
@@ -75,7 +95,21 @@ fun FolderSyncUi() {
                 modifier = Modifier.padding(padding),
             ) {
                 composable(Tab.FOLDERS.route) { FoldersScreen() }
-                composable(Tab.ACCOUNTS.route) { AccountsScreen() }
+                composable(Tab.ACCOUNTS.route) {
+                    AccountsScreen(
+                        onAddAccount = { server ->
+                            navController.navigate(addAccountRoute(server)) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable(
+                    ADD_ACCOUNT_ROUTE,
+                    arguments = listOf(navArgument(AddAccountViewModel.SERVER) { defaultValue = "" }),
+                ) {
+                    AddAccountScreen(
+                        onConnected = { navController.popBackStack(Tab.ACCOUNTS.route, inclusive = false) },
+                    )
+                }
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings) }
             }
         }

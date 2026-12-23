@@ -58,6 +58,14 @@ impl From<nextcloud_client::ServerStatus> for ServerInfo {
     }
 }
 
+/// A server found by `find_server`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FoundServer {
+    /// Its base URL, to log in to.
+    pub url: String,
+    pub info: ServerInfo,
+}
+
 /// A login waiting for the user's approval in a browser. It can be saved and passed to
 /// `wait_for_login` again if the app is restarted meanwhile; treat it as a secret.
 #[derive(Clone, uniffi::Record)]

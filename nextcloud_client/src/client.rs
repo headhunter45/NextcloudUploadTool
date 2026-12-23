@@ -7,6 +7,7 @@ use crate::config::ClientConfig;
 use crate::error::{NextcloudError, Result};
 use crate::models::{UploadOptions, UploadResult};
 use crate::progress::ProgressCallback;
+use crate::sharing::OcsEnvelope;
 
 /// Response payload from Nextcloud's `/status.php` endpoint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,20 +93,47 @@ impl NextcloudClient {
         self.config.credentials.as_ref().map(|c| c.username.as_str())
     }
 
+    /// The user's ID on the server, used in WebDAV paths: the configured one, else the
+    /// username.
+    pub fn user_id(&self) -> Option<&str> {
+        let credentials = self.config.credentials.as_ref()?;
+        Some(credentials.user_id.as_deref().unwrap_or(&credentials.username))
+    }
+
+    /// Ask the server for the ID of the user this client logs in as. It differs from the
+    /// username when that is an email address, and WebDAV paths only work with the ID.
+    pub async fn fetch_user_id(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        struct User {
+            id: String,
+        }
+
+        let url = self.config.server_url.join("ocs/v2.php/cloud/user?format=json")?;
+        let response = self.http.get(url).send().await?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(NextcloudError::AuthenticationFailed {
+                username: self.username().unwrap_or_default().to_string(),
+                message: "Invalid credentials or unauthorized access".to_string(),
+            });
+        }
+        let envelope: OcsEnvelope<User> = response.error_for_status()?.json().await?;
+        Ok(envelope.into_data()?.id)
+    }
+
     /// Build the full WebDAV URL for a given remote file path.
     ///
     /// Nextcloud WebDAV endpoint format:
-    /// `https://<host>/remote.php/dav/files/<username>/<path>`
+    /// `https://<host>/remote.php/dav/files/<user id>/<path>`
     ///
     /// Each path segment is percent-encoded, so names may contain `#`, `?`, `%`, spaces,
     /// and non-ASCII characters. A trailing slash in `remote_path` is kept.
     pub fn webdav_url(&self, remote_path: &str) -> Result<Url> {
-        let username = self.username().ok_or_else(|| {
+        let user_id = self.user_id().ok_or_else(|| {
             NextcloudError::Other("Cannot generate WebDAV URL without username credentials".into())
         })?;
         let trailing_slash = remote_path.is_empty() || remote_path.ends_with('/');
         self.dav_url(
-            &["remote.php", "dav", "files", username],
+            &["remote.php", "dav", "files", user_id],
             remote_path,
             trailing_slash,
         )

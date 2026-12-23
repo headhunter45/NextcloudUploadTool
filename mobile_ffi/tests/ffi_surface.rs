@@ -11,10 +11,13 @@ use mobile_ffi::*;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
-const USER: &str = "tom";
+/// Logs in with an email address, which is not the user ID in file paths.
+const USER: &str = "tom@example.com";
+/// With characters that are not allowed in a header, as a device name may have.
+const USER_AGENT: &str = "Folder Sync (Zoë\u{2019}s\nphone)";
 const PASSWORD: &str = "app-password";
-/// `tom:app-password`, encoded for HTTP basic authentication.
-const BASIC_AUTH: &str = "Basic dG9tOmFwcC1wYXNzd29yZA==";
+/// `tom@example.com:app-password`, encoded for HTTP basic authentication.
+const BASIC_AUTH: &str = "Basic dG9tQGV4YW1wbGUuY29tOmFwcC1wYXNzd29yZA==";
 const FILES: &str = "/remote.php/dav/files/tom";
 
 // --- The app's side ---
@@ -252,6 +255,7 @@ impl Server {
                 key.eq_ignore_ascii_case(name).then(|| value.to_string())
             })
         };
+        assert_eq!(header("user-agent").unwrap(), "Folder Sync (Zosphone)");
         let mut body = vec![0; header("content-length").map_or(0, |v| v.parse().unwrap())];
         stream.read_exact(&mut body).await.unwrap();
 
@@ -305,6 +309,11 @@ impl Server {
                 return (200, none(), granted.into());
             }
             _ if !authorized => return (401, none(), Vec::new()),
+            ("GET", "/ocs/v2.php/cloud/user?format=json") => {
+                let user = r#"{"ocs":{"meta":{"status":"ok","statuscode":200,"message":"OK"},
+                    "data":{"id":"tom","email":"tom@example.com"}}}"#;
+                return (200, none(), user.into());
+            }
             _ => {}
         }
         let path = target
@@ -413,6 +422,7 @@ impl App {
         let core = NutCore::open(
             dir.join("data").to_str().unwrap().into(),
             dir.join("cache").to_str().unwrap().into(),
+            USER_AGENT.into(),
             secrets.clone(),
         )
         .await
@@ -490,9 +500,11 @@ async fn logs_in_through_the_browser_and_manages_accounts() {
     let app = App::start().await;
     let core = &app.core;
 
-    let info = core.check_server(app.url.clone()).await.unwrap();
-    assert_eq!(info.version, "35.0.4");
-    assert!(!info.maintenance);
+    let address = app.url.strip_prefix("http://").unwrap();
+    let found = core.find_server(address.into()).await.unwrap();
+    assert_eq!(found.url, app.url);
+    assert_eq!(found.info.version, "35.0.4");
+    assert!(!found.info.maintenance);
 
     let login = core.start_login(app.url.clone()).await.unwrap();
     assert_eq!(login.login_url, format!("{}/flow", app.url));
@@ -534,13 +546,13 @@ async fn login_errors_say_what_to_do() {
         .await;
     assert!(matches!(wrong, Err(NutError::Unauthorized(_))), "{wrong:?}");
 
-    let bad_url = core.check_server("cloud.example.com".into()).await;
+    let bad_url = core.find_server("two words".into()).await;
     assert!(
         matches!(bad_url, Err(NutError::InvalidInput(_))),
         "{bad_url:?}"
     );
 
-    let offline = core.check_server("http://127.0.0.1:1".into()).await;
+    let offline = core.find_server("http://127.0.0.1:1".into()).await;
     assert!(matches!(offline, Err(NutError::Network(_))), "{offline:?}");
 
     let login = core.start_login(app.url.clone()).await.unwrap();

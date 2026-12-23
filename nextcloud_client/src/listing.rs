@@ -107,7 +107,7 @@ pub fn normalize_remote_path(remote_path: &str) -> String {
 }
 
 impl NextcloudClient {
-    /// URL of the user's WebDAV files root, `.../remote.php/dav/files/<username>/`.
+    /// URL of the user's WebDAV files root, `.../remote.php/dav/files/<user id>/`.
     fn files_root_url(&self) -> Result<Url> {
         self.webdav_url("")
     }

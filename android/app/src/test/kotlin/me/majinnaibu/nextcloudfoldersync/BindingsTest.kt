@@ -1,11 +1,7 @@
 package me.majinnaibu.nextcloudfoldersync
 
 import java.io.ByteArrayOutputStream
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -42,13 +38,13 @@ class BindingsTest {
     private val secrets = MemorySecrets()
 
     private suspend fun openCore() =
-        NutCore.open(temp.newFolder().path, temp.newFolder().path, secrets)
+        NutCore.open(temp.newFolder().path, temp.newFolder().path, "Test", secrets)
 
     @Test
     fun errorsArriveAsTypedExceptions() = runBlocking {
         val core = openCore()
         assertThrows(NutException.InvalidInput::class.java) {
-            runBlocking { core.checkServer("not a url") }
+            runBlocking { core.findServer("not a url") }
         }
         val error = assertThrows(NutException.UnknownAccount::class.java) {
             runBlocking { core.testAccount("tom@nowhere") }
@@ -98,7 +94,7 @@ class BindingsTest {
     }
 }
 
-private class MemorySecrets : SecretStore {
+class MemorySecrets : SecretStore {
     val map = ConcurrentHashMap<String, String>()
 
     override fun get(key: String) = map[key]
@@ -163,72 +159,4 @@ private class MemoryFs : LocalFs {
     }
 
     override fun nativePath(path: String): String? = null
-}
-
-/** Just enough of a Nextcloud server to download `/Phone/photo.jpg`. */
-private class FakeNextcloud(private val photo: ByteArray) : AutoCloseable {
-    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-    val url = "http://127.0.0.1:${socket.localPort}"
-
-    init {
-        thread(isDaemon = true) {
-            while (!socket.isClosed) {
-                val client = runCatching { socket.accept() }.getOrNull() ?: break
-                thread(isDaemon = true) { client.use(::serve) }
-            }
-        }
-    }
-
-    override fun close() = socket.close()
-
-    private fun serve(client: Socket) {
-        val input = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-        val (method, path) = input.readLine().split(' ')
-        var length = 0
-        while (true) {
-            val line = input.readLine()
-            if (line.isNullOrEmpty()) break
-            if (line.startsWith("content-length:", ignoreCase = true)) {
-                length = line.substringAfter(':').trim().toInt()
-            }
-        }
-        repeat(length) { input.read() }
-
-        val root = "/remote.php/dav/files/tom"
-        val (status, body) = when {
-            path == "/status.php" -> 200 to STATUS.toByteArray()
-            method == "PROPFIND" && path.trimEnd('/') == root ->
-                207 to multistatus(folder("$root/"))
-            method == "PROPFIND" && path.trimEnd('/') == "$root/Phone" ->
-                207 to multistatus(folder("$root/Phone/") + file("$root/Phone/photo.jpg"))
-            method == "GET" && path == "$root/Phone/photo.jpg" -> 200 to photo
-            else -> 404 to ByteArray(0)
-        }
-        client.getOutputStream().apply {
-            write(
-                ("HTTP/1.1 $status X\r\nConnection: close\r\nETag: \"e1\"\r\n" +
-                    "Content-Length: ${body.size}\r\n\r\n").toByteArray(),
-            )
-            write(body)
-            flush()
-        }
-    }
-
-    private fun multistatus(responses: String) =
-        """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">$responses</d:multistatus>""".toByteArray()
-
-    private fun folder(href: String) = response(href, "<d:resourcetype><d:collection/></d:resourcetype>")
-
-    private fun file(href: String) =
-        response(href, "<d:resourcetype/><d:getcontentlength>${photo.size}</d:getcontentlength>")
-
-    private fun response(href: String, properties: String) =
-        "<d:response><d:href>$href</d:href><d:propstat><d:prop>$properties" +
-            "<d:getetag>\"e1\"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status>" +
-            "</d:propstat></d:response>"
-
-    private companion object {
-        const val STATUS = """{"installed":true,"maintenance":false,"version":"35.0.4.1",
-            "versionstring":"35.0.4","edition":"","productname":"Nextcloud"}"""
-    }
 }

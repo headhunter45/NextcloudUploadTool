@@ -58,7 +58,7 @@ Both the CLI and GUI frontends share the `nextcloud_client` crate to ensure cons
 - **Unified Credential Storage**:
   - **Keyring Service**: Keyring service identifier `me.majinnaibu.nut`.
   - **Account Metadata**: Stored in `~/.config/nut/accounts.json` containing account IDs, server URLs, usernames, labels, and default account flags.
-  - **Secrets**: App passwords and tokens are stored in the OS native keychain (Apple Keychain on macOS, Windows Credential Manager on Windows, and Secret Service on Linux).
+  - **Secrets**: App passwords and tokens are stored in the OS native keychain (Apple Keychain on macOS, Windows Credential Manager on Windows, and Secret Service on Linux). The Android app encrypts them with a key in the Android Keystore and keeps them in its private, never backed-up storage.
 
 ---
 
@@ -114,6 +114,8 @@ cd android
 # Faster while developing: build the Rust library for one ABI only
 ./gradlew installDebug -Pnut.abis=arm64-v8a
 ```
+
+With a device or emulator connected, `./gradlew connectedDebugAndroidTest` also tests password encryption with the real Android Keystore.
 
 The unit tests call the Rust library through the generated Kotlin code on your computer; no device is needed.
 

@@ -35,41 +35,35 @@ import me.majinnaibu.nextcloudfoldersync.data.ThemeMode
 
 @Composable
 fun FoldersScreen(viewModel: FoldersViewModel = viewModel(factory = AppViewModelFactory)) {
-    ListScreen(viewModel, R.string.folders_empty) { pair ->
-        ListItem(headlineContent = { Text(pair.remoteRoot) }, supportingContent = { Text(pair.accountId) })
-    }
-}
-
-@Composable
-fun AccountsScreen(viewModel: AccountsViewModel = viewModel(factory = AppViewModelFactory)) {
-    ListScreen(viewModel, R.string.accounts_empty) { account ->
-        ListItem(
-            headlineContent = { Text(account.label ?: account.username) },
-            supportingContent = { Text(account.serverUrl) },
-        )
-    }
-}
-
-@Composable
-private fun <T> ListScreen(
-    viewModel: ListViewModel<T>,
-    @StringRes emptyText: Int,
-    item: @Composable (T) -> Unit,
-) {
     LifecycleStartEffect(viewModel) {
         viewModel.refresh()
         onStopOrDispose {}
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    when (val current = state) {
-        ListState.Loading -> Centered { CircularProgressIndicator() }
-        is ListState.Failed -> Message(stringResource(R.string.error_loading, current.message))
-        is ListState.Loaded ->
-            if (current.items.isEmpty()) {
-                Message(stringResource(emptyText))
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) { items(current.items) { item(it) } }
+    ListContent(state, R.string.folders_empty) { pairs ->
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(pairs) { pair ->
+                ListItem(
+                    headlineContent = { Text(pair.remoteRoot) },
+                    supportingContent = { Text(pair.accountId) },
+                )
             }
+        }
+    }
+}
+
+/** Shows [list] once there is something to list, and otherwise why there is not. */
+@Composable
+fun <T> ListContent(
+    state: ListState<T>,
+    @StringRes emptyText: Int,
+    list: @Composable (List<T>) -> Unit,
+) {
+    when (state) {
+        ListState.Loading -> Centered { CircularProgressIndicator() }
+        is ListState.Failed -> Message(state.error.text())
+        is ListState.Loaded ->
+            if (state.items.isEmpty()) Message(stringResource(emptyText)) else list(state.items)
     }
 }
 

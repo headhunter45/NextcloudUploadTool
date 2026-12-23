@@ -35,6 +35,11 @@ pub struct StoredAccount {
     /// Username for this account on Nextcloud.
     pub username: String,
 
+    /// The user's ID on the server, if it differs from `username` (which may be an email
+    /// address).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+
     /// Full server URL (e.g. `"https://cloud.example.com"`).
     pub server_url: String,
 
@@ -64,6 +69,7 @@ impl StoredAccount {
             id,
             label: None,
             username,
+            user_id: None,
             server_url,
             is_default: false,
             fallback_password: None,
@@ -179,14 +185,16 @@ impl AccountStore {
                 }
             }
             if let Some(password) = found {
-                let username = account.username.clone();
-                return Ok(Some((account, AccountCredentials::new(username, password))));
+                let credentials = AccountCredentials::new(&account.username, password)
+                    .with_user_id(account.user_id.clone());
+                return Ok(Some((account, credentials)));
             }
         }
 
         if let Some(pass) = account.fallback_password.clone() {
-            let username = account.username.clone();
-            return Ok(Some((account, AccountCredentials::new(username, pass))));
+            let credentials = AccountCredentials::new(&account.username, pass)
+                .with_user_id(account.user_id.clone());
+            return Ok(Some((account, credentials)));
         }
 
         Ok(None)
@@ -282,6 +290,16 @@ impl AccountStore {
 
         self.save_accounts(&accounts)?;
         Ok(new_account)
+    }
+
+    /// Record the user's ID on the server for the account with ID `account_id`.
+    pub fn set_user_id(&self, account_id: &str, user_id: &str) -> Result<()> {
+        let mut accounts = self.list_accounts()?;
+        let account = accounts.iter_mut().find(|a| a.id == account_id).ok_or_else(|| {
+            NextcloudError::Other(format!("Account '{account_id}' not found"))
+        })?;
+        account.user_id = (user_id != account.username).then(|| user_id.to_string());
+        self.save_accounts(&accounts)
     }
 
     /// Delete an account and its secret.
@@ -389,6 +407,29 @@ mod tests {
             .save_account("https://cloud.example.com", "tom", "pw", true)
             .unwrap();
         assert!(store.get_credentials("tom@cloud.example.com").is_err());
+    }
+
+    #[test]
+    fn user_id_is_kept_with_the_account_and_used_for_paths() {
+        let dir = TempDir::new();
+        let store = AccountStore::new(&dir.0, None);
+        let account = store
+            .save_account("https://cloud.example.com", "tom@example.com", "pw", true)
+            .unwrap();
+        store.set_user_id(&account.id, "tom").unwrap();
+        // Logging in again keeps it.
+        store.save_account("https://cloud.example.com", "tom@example.com", "pw2", true).unwrap();
+
+        let client = store.create_client_for_account(&account.id).unwrap();
+        assert_eq!(client.username(), Some("tom@example.com"));
+        let files = client.webdav_url("a.txt").unwrap();
+        assert_eq!(files.path(), "/remote.php/dav/files/tom/a.txt");
+        let uploads = client.uploads_url("u1").unwrap();
+        assert_eq!(uploads.path(), "/remote.php/dav/uploads/tom/u1/");
+
+        store.set_user_id(&account.id, "tom@example.com").unwrap();
+        assert_eq!(store.list_accounts().unwrap()[0].user_id, None);
+        assert!(store.set_user_id("nobody", "x").is_err());
     }
 
     #[test]

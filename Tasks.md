@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Pending     | Feature     |
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Pending     | Feature     |
 | [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Pending     | Feature     |
@@ -84,6 +83,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
+| [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Pending     | Bug         |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -124,6 +124,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Done   | Foundation  |
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Done   | Foundation  |
+| [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1094,12 +1095,12 @@ Create the Android app under `android/`: a Kotlin + Jetpack Compose project that
 - NUT-039
 
 
-<a id="nut-041" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-041" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Account Login and Secure Credential Storage
 
 **ID:** NUT-041  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1107,11 +1108,13 @@ Let users connect one or more Nextcloud accounts from the phone using Login Flow
 
 **Requirements:**
 
-- [ ] Server URL entry with validation and server status check
-- [ ] Login Flow v2: open the login URL in a Custom Tab, poll via the Rust library, and return to the app on success
-- [ ] Implement `SecretStore` with Android Keystore-backed encryption
-- [ ] Account list screen: add, remove, and set a default account; show connection status
-- [ ] Manual app-password entry as a fallback
+- [x] Server URL entry with validation and server status check
+- [x] Login Flow v2: open the login URL in a Custom Tab, poll via the Rust library, and return to the app on success
+- [x] Implement `SecretStore` with Android Keystore-backed encryption
+- [x] Account list screen: add, remove, and set a default account; show connection status
+- [x] Manual app-password entry as a fallback
+- [x] Find the server from a partial address: `https` before `http` when no scheme is given, then the same in the `/nextcloud` folder; ask before using an unencrypted connection the user did not type
+- [x] Support logging in with an email address: look up the user ID that file paths need and store it with the account
 
 **Dependencies:**
 
@@ -1412,6 +1415,30 @@ The state database keeps two separate things per file: the server's checksum exa
 
 - NUT-036
 - NUT-038
+
+
+<a id="nut-053" class="task" data-status="pending" data-task-type="bug"></a>
+
+### Fix Email Logins in the CLI and Desktop App
+
+**ID:** NUT-053  
+**Status:** Pending  
+**Type:** Bug
+
+**Description:**  
+Nextcloud lets users log in with their email address, and Login Flow v2 then returns the email as the login name. Authentication needs that login name, but WebDAV paths (`/remote.php/dav/files/<user id>/`) need the user ID, so after an email login every file request fails with 404. NUT-041 fixed this for the Android app: the library can look up the user ID (`fetch_user_id`) and keep it with the account (`set_user_id`). `nut login` and the desktop app do not use it yet.
+
+**Requirements:**
+
+- [ ] `nut login` (browser, `--manual`, and `--username`/`--app-password`) looks up the user ID and stores it with the account
+- [ ] The desktop app's browser and manual logins do the same
+- [ ] Never lose the app password from a browser login because the lookup failed
+- [ ] Integration test: log in with an email address, then upload a file
+
+**Dependencies:**
+
+- NUT-041
+
 
 ---
 

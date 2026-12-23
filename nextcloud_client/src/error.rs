@@ -48,6 +48,9 @@ pub enum NextcloudError {
     #[error("Nextcloud OCS API error (Code {status_code}): {message}")]
     OcsApiError { status_code: i32, message: String },
 
+    #[error("No Nextcloud server was found at '{address}'")]
+    NotNextcloud { address: String },
+
     #[error("{0}")]
     Other(String),
 }

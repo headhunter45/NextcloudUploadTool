@@ -1,9 +1,10 @@
 package me.majinnaibu.nextcloudfoldersync
 
 import android.app.Application
+import android.os.Build
+import me.majinnaibu.nextcloudfoldersync.data.EncryptedSecretStore
 import me.majinnaibu.nextcloudfoldersync.data.Settings
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
-import me.majinnaibu.nextcloudfoldersync.data.UnavailableSecretStore
 
 /** Owns what the whole app shares. */
 class FolderSyncApp : Application() {
@@ -13,7 +14,8 @@ class FolderSyncApp : Application() {
         SyncCore(
             dataDir = noBackupFilesDir.resolve("core"),
             cacheDir = cacheDir.resolve("core"),
-            secrets = UnavailableSecretStore,
+            userAgent = "${getString(R.string.app_name)} (${Build.MODEL})",
+            secrets = EncryptedSecretStore(noBackupFilesDir.resolve("secrets")),
         )
     }
 }

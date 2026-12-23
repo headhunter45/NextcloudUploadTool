@@ -25,6 +25,7 @@ pub mod client;
 pub mod config;
 #[cfg(feature = "desktop")]
 pub mod credentials;
+pub mod discovery;
 pub mod download;
 pub mod error;
 pub mod fetch;
@@ -52,6 +53,7 @@ pub use credentials::{CredentialStore, KEYRING_SERVICE_NAME};
 #[cfg(feature = "desktop")]
 pub use secrets::KeyringSecretStore;
 pub use secrets::{MemorySecretStore, SecretStore};
+pub use discovery::{discover_server, DiscoveredServer};
 pub use download::{
     build_direct_download_url, build_subfile_download_url, validate_share_token,
     MAX_SHARE_TOKEN_LENGTH, MIN_SHARE_TOKEN_LENGTH,

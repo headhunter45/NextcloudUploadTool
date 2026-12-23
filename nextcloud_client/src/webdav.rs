@@ -169,13 +169,13 @@ impl NextcloudClient {
     /// Build the WebDAV uploads base URL for chunked transfers.
     ///
     /// Nextcloud chunked upload endpoint format:
-    /// `https://<host>/remote.php/dav/uploads/<username>/<upload_id>/`
+    /// `https://<host>/remote.php/dav/uploads/<user id>/<upload_id>/`
     pub fn uploads_url(&self, upload_id: &str) -> Result<url::Url> {
-        let username = self.username().ok_or_else(|| {
+        let user_id = self.user_id().ok_or_else(|| {
             NextcloudError::Other("Cannot generate uploads URL without username credentials".into())
         })?;
 
-        self.dav_url(&["remote.php", "dav", "uploads", username], upload_id, true)
+        self.dav_url(&["remote.php", "dav", "uploads", user_id], upload_id, true)
     }
 
     /// Upload a stream of bytes to a Nextcloud WebDAV destination with optional progress reporting.

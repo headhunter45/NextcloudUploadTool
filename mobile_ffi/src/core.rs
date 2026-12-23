@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use nextcloud_client::{
-    AccountStore, ClientConfig, NextcloudClient, NextcloudError, initiate_login_flow,
-    normalize_remote_path, poll_login_flow,
+    AccountCredentials, AccountStore, ClientConfig, NextcloudClient, NextcloudError,
+    discover_server, initiate_login_flow, normalize_remote_path, poll_login_flow,
 };
 use nextcloud_sync::{CancelFlag, StateDb};
 use tokio::time::{Instant, sleep};
@@ -35,10 +35,13 @@ impl NutCore {
     ///
     /// `data_dir` holds the account list and sync state, and should not be backed up to
     /// other devices. `cache_dir` holds downloads until they are complete.
+    /// `user_agent` names the app and device; Nextcloud shows it when the user approves a
+    /// login and in the list of connected devices.
     #[uniffi::constructor]
     pub async fn open(
         data_dir: String,
         cache_dir: String,
+        user_agent: String,
         secrets: Arc<dyn SecretStore>,
     ) -> Result<Arc<Self>> {
         blocking(move || {
@@ -52,7 +55,14 @@ impl NutCore {
             let store = AccountStore::new(data_dir, Some(Arc::new(ForeignSecrets(secrets))))
                 .without_plaintext_fallback();
             Ok(Arc::new(Self {
-                accounts: Arc::new(Accounts(Mutex::new(store))),
+                accounts: Arc::new(Accounts {
+                    store: Mutex::new(store),
+                    // Header values must be ASCII, but device names may not be.
+                    user_agent: user_agent
+                        .chars()
+                        .filter(|c| matches!(c, ' '..='~'))
+                        .collect(),
+                }),
                 db: Arc::new(db),
                 cache_dir,
                 running: Arc::default(),
@@ -63,16 +73,28 @@ impl NutCore {
 
     // --- Login and accounts ---
 
-    /// Checks that `server_url` is a reachable Nextcloud server.
-    pub async fn check_server(&self, server_url: String) -> Result<ServerInfo> {
-        let client = anonymous_client(&server_url)?;
-        run(async move { Ok(client.check_status().await?.into()) }).await
+    /// Finds the Nextcloud server at an address the user typed, such as `cloud.example.com`
+    /// or the address of a page copied from a browser. Without a scheme `https` is tried
+    /// before `http`, and without a path the `nextcloud` folder is tried too.
+    ///
+    /// If the result starts with `http://` and the user did not type that, ask them before
+    /// logging in: their password would travel unencrypted.
+    pub async fn find_server(&self, address: String) -> Result<FoundServer> {
+        let accounts = self.accounts.clone();
+        run(async move {
+            let found = discover_server(&address, &accounts.user_agent).await?;
+            Ok(FoundServer {
+                url: found.url.as_str().trim_end_matches('/').to_string(),
+                info: found.status.into(),
+            })
+        })
+        .await
     }
 
     /// Starts a browser login (Login Flow v2). Open the result's `login_url` for the user,
     /// then call `wait_for_login`.
     pub async fn start_login(&self, server_url: String) -> Result<PendingLogin> {
-        let client = anonymous_client(&server_url)?;
+        let client = self.accounts.new_client(&server_url, None)?;
         run(async move {
             let flow = initiate_login_flow(client.http(), &client.config().server_url).await?;
             Ok(PendingLogin {
@@ -93,25 +115,35 @@ impl NutCore {
         timeout_seconds: u32,
         make_default: bool,
     ) -> Result<Account> {
-        let client = anonymous_client(&login.poll_endpoint)?;
+        let client = self.accounts.new_client(&login.poll_endpoint, None)?;
         let accounts = self.accounts.clone();
         run(async move {
             let deadline = Instant::now() + Duration::from_secs(timeout_seconds.into());
+            let mut granted = None;
             loop {
-                match poll_login_flow(client.http(), &login.poll_endpoint, &login.poll_token)
-                    .await
-                    .map_err(NutError::from)
-                {
-                    Ok(Some(granted)) => {
-                        return accounts
-                            .save(
-                                granted.server,
-                                granted.login_name,
-                                granted.app_password,
-                                make_default,
-                            )
-                            .await;
+                let attempt = async {
+                    if granted.is_none() {
+                        granted =
+                            poll_login_flow(client.http(), &login.poll_endpoint, &login.poll_token)
+                                .await?;
                     }
+                    // The server hands out the password only once, so it is kept in case the
+                    // connection fails now.
+                    let Some(login) = &granted else {
+                        return Ok(None);
+                    };
+                    accounts
+                        .connect(
+                            &login.server,
+                            &login.login_name,
+                            &login.app_password,
+                            make_default,
+                        )
+                        .await
+                        .map(Some)
+                };
+                match attempt.await {
+                    Ok(Some(account)) => return Ok(account),
                     Ok(None) | Err(NutError::Network(_)) => {}
                     Err(e) => return Err(e),
                 }
@@ -132,14 +164,10 @@ impl NutCore {
         app_password: String,
         make_default: bool,
     ) -> Result<Account> {
-        let config = ClientConfig::with_credentials(&server_url, &username, &app_password)
-            .map_err(invalid_url)?;
-        let client = NextcloudClient::new(config)?;
         let accounts = self.accounts.clone();
         run(async move {
-            client.test_connection().await?;
             accounts
-                .save(server_url, username, app_password, make_default)
+                .connect(&server_url, &username, &app_password, make_default)
                 .await
         })
         .await
@@ -316,27 +344,60 @@ impl NutCore {
 }
 
 /// The account store. The lock keeps two changes from overwriting each other's.
-struct Accounts(Mutex<AccountStore>);
+struct Accounts {
+    store: Mutex<AccountStore>,
+    user_agent: String,
+}
 
 impl Accounts {
     fn lock(&self) -> MutexGuard<'_, AccountStore> {
-        self.0.lock().unwrap_or_else(|p| p.into_inner())
+        self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    async fn save(
+    fn new_client(
+        &self,
+        server_url: &str,
+        credentials: Option<AccountCredentials>,
+    ) -> Result<NextcloudClient> {
+        let config = ClientConfig::new(server_url, credentials)
+            .map_err(|e| NutError::InvalidInput(e.to_string()))?
+            .with_user_agent(&self.user_agent);
+        Ok(NextcloudClient::new(config)?)
+    }
+
+    /// Checks that the login works, and saves the account.
+    async fn connect(
         self: &Arc<Self>,
-        server_url: String,
-        username: String,
-        app_password: String,
+        server_url: &str,
+        username: &str,
+        app_password: &str,
         make_default: bool,
     ) -> Result<Account> {
-        let accounts = self.clone();
+        let credentials = AccountCredentials::new(username, app_password);
+        let user_id = self
+            .new_client(server_url, Some(credentials.clone()))?
+            .fetch_user_id()
+            .await?;
+        self.new_client(
+            server_url,
+            Some(credentials.clone().with_user_id(Some(user_id.clone()))),
+        )?
+        .test_connection()
+        .await?;
+
+        let (accounts, server_url) = (self.clone(), server_url.to_string());
         blocking(move || {
-            accounts
-                .lock()
-                .save_account(&server_url, &username, &app_password, make_default)
-                .map(Account::from)
-                .map_err(secret_error)
+            let store = accounts.lock();
+            let account = store
+                .save_account(
+                    &server_url,
+                    &credentials.username,
+                    &credentials.app_password,
+                    make_default,
+                )
+                .map_err(secret_error)?;
+            store.set_user_id(&account.id, &user_id)?;
+            Ok(account.into())
         })
         .await
     }
@@ -354,8 +415,7 @@ impl Accounts {
                         "The password for '{account_id}' is missing; log in again"
                     ))
                 })?;
-            let config = ClientConfig::new(&account.server_url, Some(credentials))?;
-            Ok(NextcloudClient::new(config)?)
+            accounts.new_client(&account.server_url, Some(credentials))
         })
         .await
     }
@@ -375,15 +435,6 @@ fn secret_error(e: NextcloudError) -> NutError {
         NextcloudError::Other(reason) => NutError::SecretStore(reason),
         e => e.into(),
     }
-}
-
-fn invalid_url(e: NextcloudError) -> NutError {
-    NutError::InvalidInput(e.to_string())
-}
-
-fn anonymous_client(url: &str) -> Result<NextcloudClient> {
-    let config = ClientConfig::new(url, None).map_err(invalid_url)?;
-    Ok(NextcloudClient::new(config)?)
 }
 
 /// The pairs being synced or changed, by id.

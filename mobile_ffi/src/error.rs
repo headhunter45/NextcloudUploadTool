@@ -62,6 +62,7 @@ impl From<NextcloudError> for NutError {
             },
             NextcloudError::ServerError { status: 401, .. } => Self::Unauthorized(message),
             NextcloudError::ServerError { .. }
+            | NextcloudError::NotNextcloud { .. }
             | NextcloudError::OcsApiError { .. }
             | NextcloudError::PreconditionFailed { .. }
             | NextcloudError::AlreadyExists { .. } => Self::Server(message),
