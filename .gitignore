@@ -51,3 +51,8 @@ Thumbs.db
 *.local
 .worktrees
 .nextcloud-test.env
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/local.properties

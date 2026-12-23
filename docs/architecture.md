@@ -31,6 +31,7 @@ nextcloud-upload-tool/
 │   └── src-tauri/            # Tauri Rust backend
 │       ├── src/commands.rs   # IPC command handlers forwarding to nextcloud_client
 │       └── tauri.conf.json   # Multi-platform bundle configuration
+├── android/                  # Android app, "Folder Sync for Nextcloud" (Kotlin + Jetpack Compose)
 ├── web/                      # Project website & documentation SPA (React 19 + Tailwind CSS)
 │   └── src/
 │       ├── App.tsx           # Marketing landing page, CLI playground, & docs explorer
@@ -100,6 +101,21 @@ scripts/build-android.sh
 Pass ABI names to build only those, and `--debug` for a faster build (`scripts/build-android.sh --debug arm64-v8a`).
 
 Names in `mobile_ffi` end up in Kotlin code, so avoid ones that clash there: a method called `close`, or types named like common `java.io` classes.
+
+### Building the Android App
+Open `android/` in Android Studio, or build it from a terminal with JDK 21. The Gradle build runs `scripts/build-android.sh` itself, so it needs the tools listed above, plus the Android SDK (`ANDROID_HOME`, or the `android/local.properties` file Android Studio writes).
+
+```bash
+cd android
+
+# The debug APK (in app/build/outputs/apk/debug), unit tests and lint
+./gradlew assembleDebug testDebugUnitTest lintDebug
+
+# Faster while developing: build the Rust library for one ABI only
+./gradlew installDebug -Pnut.abis=arm64-v8a
+```
+
+The unit tests call the Rust library through the generated Kotlin code on your computer; no device is needed.
 
 ### Running GUI in Development Mode
 ```bash

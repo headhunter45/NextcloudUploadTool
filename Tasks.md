@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-040](#nut-040) | Scaffold Android App Project                                               | Pending     | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Pending     | Feature     |
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Pending     | Feature     |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Done   | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Done   | Foundation  |
+| [NUT-040](#nut-040) | Scaffold Android App Project                                               | Done   | Foundation  |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1068,12 +1068,12 @@ Create a `mobile_ffi` crate that exposes the client and sync engine to Kotlin (a
 - NUT-052
 
 
-<a id="nut-040" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-040" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Scaffold Android App Project
 
 **ID:** NUT-040  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -1081,13 +1081,13 @@ Create the Android app under `android/`: a Kotlin + Jetpack Compose project that
 
 **Requirements:**
 
-- [ ] Add an `android/` Gradle project (Kotlin, Jetpack Compose, Material 3, min SDK 26, current target SDK)
-- [ ] Integrate the `mobile_ffi` build so `./gradlew assembleDebug` compiles the Rust libraries and generated bindings
-- [ ] Set up basic app structure: navigation, a ViewModel layer, and DataStore for non-secret settings
-- [ ] Add a CI job that builds the debug APK and runs unit tests
-- [ ] Add a JVM unit test that calls the generated Kotlin bindings (the Rust tests cannot catch names that clash in Kotlin)
-- [ ] Use the app name "Folder Sync for Nextcloud" and application ID `me.majinnaibu.NextcloudFolderSync`
-- [ ] Add a placeholder icon
+- [x] Add an `android/` Gradle project (Kotlin, Jetpack Compose, Material 3, min SDK 26, current target SDK)
+- [x] Integrate the `mobile_ffi` build so `./gradlew assembleDebug` compiles the Rust libraries and generated bindings
+- [x] Set up basic app structure: navigation, a ViewModel layer, and DataStore for non-secret settings
+- [x] Add a CI job that builds the debug APK and runs unit tests
+- [x] Add a JVM unit test that calls the generated Kotlin bindings (the Rust tests cannot catch names that clash in Kotlin)
+- [x] Use the app name "Folder Sync for Nextcloud" and application ID `me.majinnaibu.NextcloudFolderSync`
+- [x] Add a placeholder icon
 
 **Dependencies:**
 

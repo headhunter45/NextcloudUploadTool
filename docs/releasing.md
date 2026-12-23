@@ -17,7 +17,7 @@ Nothing is rebuilt when publishing, so the files people download are exactly the
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | Pushes and pull requests to `main`, `staging`, `develop`; `v*` tag pushes | Tests on Linux, macOS, and Windows and posts the `ci/gate` status. On a release tag, it also builds the release artifacts into a draft release |
+| [`ci.yml`](../.github/workflows/ci.yml) | Pushes and pull requests to `main`, `staging`, `develop`; `v*` tag pushes | Tests on Linux, macOS, and Windows, builds and tests the Android app, and posts the `ci/gate` status. On a release tag, it also builds the release artifacts into a draft release |
 | [`release.yml`](../.github/workflows/release.yml) | Manual (**Run workflow** from `develop`, with the tag) | Validates the tag, publishes the draft, and deploys Pages |
 | [`deploy.yml`](../.github/workflows/deploy.yml) | Pushes to `develop`; called by `release.yml`; manual | Builds and deploys the website to GitHub Pages |
 | [`integration.yml`](../.github/workflows/integration.yml) | Pull requests touching the client/CLI; manual | End-to-end tests against a containerized Nextcloud |

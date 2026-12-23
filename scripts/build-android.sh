@@ -53,6 +53,9 @@ target_of() {
   esac
 }
 
+# Android Studio on macOS starts without the shell's PATH.
+export PATH="${PATH}:${CARGO_HOME:-${HOME}/.cargo}/bin"
+
 command -v cargo-ndk >/dev/null || fail "cargo-ndk is missing; run: cargo install cargo-ndk"
 
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
