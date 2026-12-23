@@ -2,6 +2,7 @@
 members = [
     "nextcloud_client",
     "nextcloud_sync",
+    "mobile_ffi",
     "cli",
     "gui/src-tauri",
 ]

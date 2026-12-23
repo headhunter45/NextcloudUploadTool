@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Pending     | Foundation  |
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Pending     | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Pending     | Feature     |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Done   | Feature     |
 | [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Done   | Chore       |
 | [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
+| [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Done   | Foundation  |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1043,12 +1043,12 @@ Expose the sync engine as a one-shot, headless `nut sync <local> <remote>` comma
 - NUT-036
 
 
-<a id="nut-039" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-039" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Create UniFFI Mobile Bindings Crate
 
 **ID:** NUT-039  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -1056,11 +1056,11 @@ Create a `mobile_ffi` crate that exposes the client and sync engine to Kotlin (a
 
 **Requirements:**
 
-- [ ] Add a `mobile_ffi` crate (`cdylib` + `staticlib`) that uses UniFFI proc-macros
-- [ ] Expose login flow, account test, remote listing, folder pair CRUD, `sync_pair`, and cancellation as async functions
-- [ ] Define callback interfaces for `SecretStore`, `LocalFs`, and progress events so native code can implement them
-- [ ] Add a build script using `cargo-ndk` that produces `jniLibs` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, plus generated Kotlin bindings
-- [ ] Add a smoke test that calls a binding from a generated-Kotlin JVM test (or a Rust-side test of the FFI surface)
+- [x] Add a `mobile_ffi` crate (`cdylib` + `staticlib`) that uses UniFFI proc-macros
+- [x] Expose login flow, account test, remote listing, folder pair CRUD, `sync_pair`, and cancellation as async functions
+- [x] Define callback interfaces for `SecretStore`, `LocalFs`, and progress events so native code can implement them
+- [x] Add a build script using `cargo-ndk` that produces `jniLibs` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, plus generated Kotlin bindings
+- [x] Add a smoke test that calls a binding from a generated-Kotlin JVM test (or a Rust-side test of the FFI surface)
 
 **Dependencies:**
 
@@ -1085,7 +1085,9 @@ Create the Android app under `android/`: a Kotlin + Jetpack Compose project that
 - [ ] Integrate the `mobile_ffi` build so `./gradlew assembleDebug` compiles the Rust libraries and generated bindings
 - [ ] Set up basic app structure: navigation, a ViewModel layer, and DataStore for non-secret settings
 - [ ] Add a CI job that builds the debug APK and runs unit tests
-- [ ] Choose the app name, application ID, and placeholder icon
+- [ ] Add a JVM unit test that calls the generated Kotlin bindings (the Rust tests cannot catch names that clash in Kotlin)
+- [ ] Use the app name "Folder Sync for Nextcloud" and application ID `me.majinnaibu.NextcloudFolderSync`
+- [ ] Add a placeholder icon
 
 **Dependencies:**
 

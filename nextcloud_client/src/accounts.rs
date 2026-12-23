@@ -92,6 +92,7 @@ impl StoredAccount {
 pub struct AccountStore {
     config_dir: PathBuf,
     secrets: Option<Arc<dyn SecretStore>>,
+    plaintext_fallback: bool,
 }
 
 impl AccountStore {
@@ -103,7 +104,16 @@ impl AccountStore {
         Self {
             config_dir: config_dir.into(),
             secrets,
+            plaintext_fallback: true,
         }
+    }
+
+    /// Never writes a password to `accounts.json`: errors from the [`SecretStore`] are
+    /// returned instead of falling back. For platforms that always have a secure store
+    /// (Android Keystore, iOS Keychain).
+    pub fn without_plaintext_fallback(mut self) -> Self {
+        self.plaintext_fallback = false;
+        self
     }
 
     /// The directory holding `accounts.json`.
@@ -158,9 +168,16 @@ impl AccountStore {
         if let Some(secrets) = &self.secrets {
             // Look up by the full id (username@host), then by username alone, which older
             // versions used as the key.
-            let found = [account.keyring_key(), account.username.as_str()]
-                .into_iter()
-                .find_map(|key| secrets.get(key).ok().flatten());
+            let mut found = None;
+            for key in [account.keyring_key(), account.username.as_str()] {
+                found = match secrets.get(key) {
+                    Err(e) if !self.plaintext_fallback => return Err(e),
+                    result => result.ok().flatten(),
+                };
+                if found.is_some() {
+                    break;
+                }
+            }
             if let Some(password) = found {
                 let username = account.username.clone();
                 return Ok(Some((account, AccountCredentials::new(username, password))));
@@ -240,11 +257,14 @@ impl AccountStore {
 
         new_account.is_default = set_as_default || accounts.is_empty();
 
-        let secret_saved = self
-            .secrets
-            .as_ref()
-            .is_some_and(|s| s.set(new_account.keyring_key(), app_password).is_ok());
-        if !secret_saved {
+        let secret_saved = match &self.secrets {
+            Some(s) => s.set(new_account.keyring_key(), app_password),
+            None => Err(NextcloudError::Other("No secret store is available".into())),
+        };
+        if let Err(e) = secret_saved {
+            if !self.plaintext_fallback {
+                return Err(e);
+            }
             new_account.fallback_password = Some(app_password.to_string());
         }
 
@@ -354,6 +374,21 @@ mod tests {
         fn delete(&self, _key: &str) -> Result<()> {
             Err(NextcloudError::Other("unavailable".into()))
         }
+    }
+
+    #[test]
+    fn without_plaintext_fallback_secret_store_errors_are_returned() {
+        let dir = TempDir::new();
+        let store = AccountStore::new(&dir.0, Some(Arc::new(BrokenSecretStore)))
+            .without_plaintext_fallback();
+        assert!(store.save_account("https://cloud.example.com", "tom", "pw", true).is_err());
+        assert!(!store.accounts_file_path().exists(), "nothing was written");
+
+        // A password written by a store that may fall back is not used either.
+        AccountStore::new(&dir.0, None)
+            .save_account("https://cloud.example.com", "tom", "pw", true)
+            .unwrap();
+        assert!(store.get_credentials("tom@cloud.example.com").is_err());
     }
 
     #[test]

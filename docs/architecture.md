@@ -6,7 +6,7 @@ This document describes the architectural layout, internal protocols, security m
 
 ## 1. Workspace Layout
 
-The repository is organized as a Cargo workspace with three primary crates:
+The repository is organized as a Cargo workspace with these primary crates:
 
 ```
 nextcloud-upload-tool/
@@ -19,6 +19,8 @@ nextcloud-upload-tool/
 │   │   ├── download.rs       # Direct-download URL generator
 │   │   ├── progress.rs       # Async ProgressStream & progress callbacks
 │   │   └── sharing.rs        # OCS Sharing API (public share link creation)
+├── nextcloud_sync/           # Folder sync engine (planner, executor, SQLite state)
+├── mobile_ffi/               # UniFFI bindings of the client and sync engine for Kotlin/Swift
 ├── cli/                      # CLI binary (`nut`)
 │   └── src/
 │       └── main.rs           # Clap CLI parser, upload handlers, terminal output
@@ -81,6 +83,23 @@ cargo test -p nut
 # Run core library tests only
 cargo test -p nextcloud_client
 ```
+
+### Building the Mobile Bindings
+`mobile_ffi` exposes one object, `NutCore`, plus interfaces the app implements: `SecretStore` (Android Keystore, iOS Keychain), `LocalFs` (Storage Access Framework) and `SyncListener` (progress). To build the Android libraries for `arm64-v8a`, `armeabi-v7a` and `x86_64`, and generate the Kotlin code:
+
+```bash
+# Once: the build tool, the Rust targets, and the NDK
+cargo install cargo-ndk
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+sdkmanager 'ndk;28.2.13676358'
+
+# Writes target/android/jniLibs and target/android/kotlin
+scripts/build-android.sh
+```
+
+Pass ABI names to build only those, and `--debug` for a faster build (`scripts/build-android.sh --debug arm64-v8a`).
+
+Names in `mobile_ffi` end up in Kotlin code, so avoid ones that clash there: a method called `close`, or types named like common `java.io` classes.
 
 ### Running GUI in Development Mode
 ```bash
