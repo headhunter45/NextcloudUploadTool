@@ -924,14 +924,15 @@ mod tests {
         let dir = temp_dir("lock");
         let path = dir.join("pair.lock");
         let first = acquire_lock(&path).unwrap();
-        assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            std::process::id().to_string()
-        );
         let err = acquire_lock(&path).unwrap_err();
         assert_eq!(err.code, EXIT_LOCKED);
         assert!(err.message.contains("already running"), "{}", err.message);
         drop(first);
+        // Windows does not let anyone read the file while it is locked.
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            std::process::id().to_string()
+        );
         drop(acquire_lock(&path).unwrap());
         fs::remove_dir_all(dir).unwrap();
     }
