@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: headhunter45.NextcloudUploadTool
-PackageVersion: 0.1.0
+PackageVersion: 0.2.1
 PackageLocale: en-US
 Publisher: Tom Hicks
 PublisherUrl: https://github.com/headhunter45
@@ -24,7 +24,7 @@ Tags:
   - cli
   - file-sharing
   - cloud-storage
-ReleaseNotesUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/tag/v0.1.0
+ReleaseNotesUrl: https://github.com/headhunter45/NextcloudUploadTool/releases/tag/v0.2.1
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
 

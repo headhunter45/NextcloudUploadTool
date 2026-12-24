@@ -1,7 +1,7 @@
 # Maintainer: Tom Hicks <headhunter3@gmail.com>
 pkgname=nextcloud-upload-tool-bin
 _pkgname=nut
-pkgver=0.1.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Fast CLI tool for uploading files to Nextcloud and generating instant share links"
 arch=('x86_64' 'aarch64')
@@ -11,8 +11,8 @@ provides=('nut' 'nextcloud-upload-tool')
 conflicts=('nextcloud-upload-tool')
 source_x86_64=("${pkgname}-${pkgver}-x86_64.tar.gz::${url}/releases/download/v${pkgver}/nut-x86_64-unknown-linux-musl.tar.gz")
 source_aarch64=("${pkgname}-${pkgver}-aarch64.tar.gz::${url}/releases/download/v${pkgver}/nut-aarch64-unknown-linux-musl.tar.gz")
-sha256sums_x86_64=('0000000000000000000000000000000000000000000000000000000000000000')
-sha256sums_aarch64=('0000000000000000000000000000000000000000000000000000000000000000')
+sha256sums_x86_64=('3313ebd8794316ca06c1effb2db56e991fdbcfba25f9fe14a25830c4fe65c655')
+sha256sums_aarch64=('77bf7ea5bc9fef98ecdf311e1a837ecc4743dfe57a1064161ecb9348689ed9e6')
 
 package() {
   install -Dm755 "${srcdir}/nut" "${pkgdir}/usr/bin/nut"

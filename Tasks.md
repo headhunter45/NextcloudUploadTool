@@ -76,25 +76,7 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Pending     | Foundation  |
-| [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Pending     | Feature     |
-| [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Pending     | Feature     |
-| [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Pending     | Feature     |
-| [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Pending     | Foundation  |
-| [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Pending     | Feature     |
-| [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Pending     | Feature     |
-| [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Pending     | Chore       |
-| [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Pending     | Feature     |
-| [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Pending     | Foundation  |
-| [NUT-040](#nut-040) | Scaffold Android App Project                                               | Pending     | Foundation  |
-| [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Pending     | Feature     |
-| [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Pending     | Feature     |
-| [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Pending     | Feature     |
-| [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Pending     | Feature     |
-| [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
-| [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
-| [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Pending     | Chore       |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -124,8 +106,30 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-027](#nut-027) | Configure GitHub Pages Deployment Workflow on develop Branch Updates       | Done   | Chore       |
 | [NUT-028](#nut-028) | Fix Large Uploads Aborting After 30-Second Request Timeout                 | Done   | Bug         |
 | [NUT-029](#nut-029) | Implement Nextcloud Chunked Uploads (Chunking v2) with Stall Detection     | Done   | Feature     |
+| [NUT-030](#nut-030) | Make nextcloud_client Portable to Mobile Targets                           | Done   | Foundation  |
+| [NUT-031](#nut-031) | Implement WebDAV Remote Folder Listing                                     | Done   | Feature     |
+| [NUT-032](#nut-032) | Implement Authenticated File Download with Resume                          | Done   | Feature     |
+| [NUT-033](#nut-033) | Implement Remote File Operations for Sync                                  | Done   | Feature     |
+| [NUT-034](#nut-034) | Create nextcloud_sync Crate with State Database and Filesystem Abstraction | Done   | Foundation  |
+| [NUT-035](#nut-035) | Implement Sync Planner (Three-Way Diff)                                    | Done   | Feature     |
+| [NUT-036](#nut-036) | Implement Sync Executor and Conflict Resolution                            | Done   | Feature     |
+| [NUT-037](#nut-037) | Add Sync Engine Integration Scenario Tests                                 | Done   | Chore       |
+| [NUT-038](#nut-038) | Implement Minimal nut sync CLI Command                                     | Done   | Feature     |
+| [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Done   | Foundation  |
+| [NUT-040](#nut-040) | Scaffold Android App Project                                               | Done   | Foundation  |
+| [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Done   | Feature     |
+| [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Done   | Feature     |
+| [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Done   | Feature     |
+| [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Done   | Feature     |
+| [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Done   | Feature     |
+| [NUT-046](#nut-046) | Package and Release the Android App                                        | Done   | Chore       |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
+| [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
+| [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Done   | Chore       |
+| [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Done   | Bug         |
+| [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Done   | Bug         |
+| [NUT-054](#nut-054) | Follow the Home Page's Redirect When Finding a Server                      | Done   | Feature     |
 
 ---
 
@@ -815,12 +819,12 @@ Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCO
 - NUT-028
 
 
-<a id="nut-030" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-030" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Make nextcloud_client Portable to Mobile Targets
 
 **ID:** NUT-030  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -828,24 +832,24 @@ Upload files larger than 10 MiB through Nextcloud's chunked upload v2 API (`MKCO
 
 **Requirements:**
 
-- [ ] Introduce a `SecretStore` trait (get/set/delete secret by key); keep the current keyring + file fallback as the default desktop implementation
-- [ ] Allow callers to inject the config/data directory instead of always resolving it via `dirs`
-- [ ] Split Login Flow v2 so the library returns the login URL and polls, leaving browser launching to the caller (CLI/GUI keep their current behavior)
-- [ ] Add a `rustls` TLS feature and use it for mobile targets (desktop default may stay on native-tls)
-- [ ] Gate desktop-only dependencies (`keyring`, `open`, `dirs`) behind a default `desktop` feature
-- [ ] Verify `cargo build -p nextcloud_client --no-default-features --features rustls` succeeds for `aarch64-linux-android` (via `cargo-ndk`)
+- [x] Introduce a `SecretStore` trait (get/set/delete secret by key); keep the current keyring + file fallback as the default desktop implementation
+- [x] Allow callers to inject the config/data directory instead of always resolving it via `dirs`
+- [x] Split Login Flow v2 so the library returns the login URL and polls, leaving browser launching to the caller (CLI/GUI keep their current behavior)
+- [x] Add a `rustls` TLS feature and use it for mobile targets (desktop default may stay on native-tls)
+- [x] Gate desktop-only dependencies (`keyring`, `open`, `dirs`) behind a default `desktop` feature
+- [x] Verify `cargo build -p nextcloud_client --no-default-features --features rustls` succeeds for `aarch64-linux-android` (via `cargo-ndk`)
 
 **Dependencies:**
 
 - NUT-021
 
 
-<a id="nut-031" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-031" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement WebDAV Remote Folder Listing
 
 **ID:** NUT-031  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -853,23 +857,24 @@ Sync and remote folder browsing need to know what exists on the server. Implemen
 
 **Requirements:**
 
-- [ ] `list_folder(remote_path)` using `PROPFIND` `Depth: 1`, returning entries with path, type (file/folder), size, mtime, ETag, `oc:fileid`, and `oc:permissions`
-- [ ] `list_tree(remote_path)` that walks a folder recursively (`Depth: 1` per folder; do not rely on `Depth: infinity`, which servers often disable)
-- [ ] `stat(remote_path)` for a single entry, returning `None` on 404
-- [ ] Correctly decode percent-encoded hrefs and handle non-ASCII names
-- [ ] Unit tests against recorded multistatus XML responses, plus an integration test against the docker harness
+- [x] `list_folder(remote_path)` using `PROPFIND` `Depth: 1`, returning entries with path, type (file/folder), size, mtime, ETag, `oc:fileid`, and `oc:permissions`
+- [x] `list_tree(remote_path)` that walks a folder recursively (`Depth: 1` per folder; do not rely on `Depth: infinity`, which servers often disable)
+- [x] `stat(remote_path)` for a single entry, returning `None` on 404
+- [x] Correctly decode percent-encoded hrefs and handle non-ASCII names
+- [x] Unit tests against recorded multistatus XML responses, plus an integration test against the docker harness
+- [x] Percent-encode each path segment in `webdav_url` and `uploads_url` (found during this task): names containing `#` or `?` were uploaded under a truncated name, and `%` was sent unescaped
 
 **Dependencies:**
 
 - NUT-024
 
 
-<a id="nut-032" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-032" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Authenticated File Download with Resume
 
 **ID:** NUT-032  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -877,24 +882,24 @@ The library can currently only build public share download URLs. Download-only a
 
 **Requirements:**
 
-- [ ] `download_to_writer` / `download_file` using authenticated WebDAV `GET` with streaming and progress events
-- [ ] Write into a temporary file and atomically rename it on completion, so partial files never replace good ones
-- [ ] Resume interrupted downloads with `Range` requests guarded by `If-Range` (ETag) so a changed remote file restarts from scratch
-- [ ] Use the upload-style inactivity watchdog (no total wall-clock deadline) for large downloads
-- [ ] Return the downloaded file's ETag and mtime; let callers set the local mtime
-- [ ] Tests covering a full download, a resumed download, and a remote file that changes mid-resume
+- [x] `download_to_writer` / `download_file` using authenticated WebDAV `GET` with streaming and progress events
+- [x] Write into a temporary file and atomically rename it on completion, so partial files never replace good ones
+- [x] Resume interrupted downloads with `Range` requests guarded by `If-Range` (ETag) so a changed remote file restarts from scratch
+- [x] Use the upload-style inactivity watchdog (no total wall-clock deadline) for large downloads
+- [x] Return the downloaded file's ETag and mtime; let callers set the local mtime
+- [x] Tests covering a full download, a resumed download, and a remote file that changes mid-resume
 
 **Dependencies:**
 
 - NUT-028
 
 
-<a id="nut-033" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-033" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Remote File Operations for Sync
 
 **ID:** NUT-033  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -902,24 +907,24 @@ Add the remaining WebDAV operations the sync engine needs, and make uploads repo
 
 **Requirements:**
 
-- [ ] `delete(remote_path)` for files and folders (`DELETE`), treating 404 as success
-- [ ] `move_item` / `rename` via `MOVE` with an `Overwrite` option
-- [ ] Optional `If-Match` (ETag) precondition on uploads so a remote change made after planning is detected (412) rather than overwritten
-- [ ] Send `X-OC-MTime` on uploads (single `PUT` and the chunked `MOVE`) to preserve the local modification time
-- [ ] Return `OC-ETag` / `OC-FileId` from uploads in `UploadResult`
-- [ ] Tests for each operation, including the 412 precondition failure
+- [x] `delete(remote_path)` for files and folders (`DELETE`), treating 404 as success
+- [x] `move_item` / `rename` via `MOVE` with an `Overwrite` option
+- [x] Optional `If-Match` (ETag) precondition on uploads so a remote change made after planning is detected (412) rather than overwritten
+- [x] Send `X-OC-MTime` on uploads (single `PUT` and the chunked `MOVE`) to preserve the local modification time
+- [x] Return `OC-ETag` / `OC-FileId` from uploads in `UploadResult`
+- [x] Tests for each operation, including the 412 precondition failure
 
 **Dependencies:**
 
 - NUT-029
 
 
-<a id="nut-034" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-034" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Create nextcloud_sync Crate with State Database and Filesystem Abstraction
 
 **ID:** NUT-034  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -927,12 +932,12 @@ Create a new `nextcloud_sync` workspace crate that holds all sync logic in Rust,
 
 **Requirements:**
 
-- [ ] Add a `nextcloud_sync` crate to the workspace that depends on `nextcloud_client`
-- [ ] Define the `FolderPair` model: id, account, local root, remote root, sync mode, delete policy, conflict policy, and filter rules
-- [ ] Define a `LocalFs` trait (list, stat, open-read, write-via-temp-and-rename, delete, mkdir, set mtime) with a `std::fs` implementation
-- [ ] Add a SQLite state database (`rusqlite`, bundled) recording, per pair and path, the last-synced local size/mtime and remote ETag/fileid, with schema migrations
-- [ ] Add rsync-style filter rules: ordered include/exclude glob patterns, with defaults that skip temp/partial files and `.nextcloudsync`-style metadata
-- [ ] Unit tests for the state DB, the filters, and the `std::fs` `LocalFs`
+- [x] Add a `nextcloud_sync` crate to the workspace that depends on `nextcloud_client`
+- [x] Define the `FolderPair` model: id, account, local root, remote root, sync mode, delete policy, conflict policy, and filter rules
+- [x] Define a `LocalFs` trait (list, stat, open-read, write-via-temp-and-rename, delete, mkdir, set mtime) with a `std::fs` implementation
+- [x] Add a SQLite state database (`rusqlite`, bundled) recording, per pair and path, the last-synced local size/mtime and remote ETag/fileid, with schema migrations
+- [x] Add rsync-style filter rules: ordered include/exclude glob patterns, with defaults that skip temp/partial files and `.nextcloudsync`-style metadata
+- [x] Unit tests for the state DB, the filters, and the `std::fs` `LocalFs`
 
 **Dependencies:**
 
@@ -940,12 +945,12 @@ Create a new `nextcloud_sync` workspace crate that holds all sync logic in Rust,
 - NUT-031
 
 
-<a id="nut-035" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-035" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Sync Planner (Three-Way Diff)
 
 **ID:** NUT-035  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -953,24 +958,24 @@ Compare a local snapshot, a remote snapshot, and the last-synced state to produc
 
 **Requirements:**
 
-- [ ] Detect, per path, unchanged / created / modified / deleted on each side using size+mtime locally and ETag remotely, with the state DB as the common ancestor
-- [ ] Support the sync modes upload-only, download-only, two-way, upload-mirror, and download-mirror
-- [ ] Support a delete policy (never propagate deletes vs. propagate deletes) independent of the mode
-- [ ] Classify both-sides-changed and modify/delete combinations as conflicts instead of silently picking a side
-- [ ] Output a plan of typed actions (mkdir, upload, download, delete local, delete remote, record state, conflict) with a human-readable itemized summary for dry runs
-- [ ] Exhaustive table-driven unit tests covering every mode × change combination
+- [x] Detect, per path, unchanged / created / modified / deleted on each side using size+mtime locally and ETag remotely, with the state DB as the common ancestor
+- [x] Support the sync modes upload-only, download-only, two-way, upload-mirror, and download-mirror
+- [x] Support a delete policy (never propagate deletes vs. propagate deletes) independent of the mode
+- [x] Classify both-sides-changed and modify/delete combinations as conflicts instead of silently picking a side
+- [x] Output a plan of typed actions (mkdir, upload, download, delete local, delete remote, record state, conflict) with a human-readable itemized summary for dry runs
+- [x] Exhaustive table-driven unit tests covering every mode × change combination
 
 **Dependencies:**
 
 - NUT-034
 
 
-<a id="nut-036" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-036" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Sync Executor and Conflict Resolution
 
 **ID:** NUT-036  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -978,12 +983,12 @@ Apply a sync plan against the server and the local filesystem safely: one failin
 
 **Requirements:**
 
-- [ ] Execute plan actions with bounded concurrency, recording state in the DB only after each action succeeds
-- [ ] Isolate per-file failures and report them in a run summary (counts, bytes, errors, conflicts)
-- [ ] Conflict policies: keep both (rename the loser to `name (conflict YYYY-MM-DD HHMMSS).ext`), newest wins, local wins, remote wins, and defer (leave untouched and report it so the user can decide later)
-- [ ] Use `If-Match` uploads and re-check local files before overwriting, so changes made after planning are re-planned on the next run instead of lost
-- [ ] Emit structured progress events and support cooperative cancellation
-- [ ] Expose a top-level `sync_pair(pair, options) -> RunSummary` API with a dry-run option
+- [x] Execute plan actions with bounded concurrency, recording state in the DB only after each action succeeds
+- [x] Isolate per-file failures and report them in a run summary (counts, bytes, errors, conflicts)
+- [x] Conflict policies: keep both (rename the loser to `name (conflict YYYY-MM-DD HHMMSS).ext`), newest wins, local wins, remote wins, and defer (leave untouched and report it so the user can decide later)
+- [x] Use `If-Match` uploads and re-check local files before overwriting, so changes made after planning are re-planned on the next run instead of lost
+- [x] Emit structured progress events and support cooperative cancellation
+- [x] Expose a top-level `sync_pair(pair, options) -> RunSummary` API with a dry-run option
 
 **Dependencies:**
 
@@ -992,12 +997,12 @@ Apply a sync plan against the server and the local filesystem safely: one failin
 - NUT-035
 
 
-<a id="nut-037" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-037" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Add Sync Engine Integration Scenario Tests
 
 **ID:** NUT-037  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1005,22 +1010,22 @@ Most real sync bugs show up only end-to-end. Build a scenario suite that runs th
 
 **Requirements:**
 
-- [ ] Scenarios: initial sync each direction, edits on one side, edits on both sides (conflict), delete vs. edit, delete propagation on/off, nested folder create/delete, non-ASCII and space-containing names
-- [ ] Scenarios: interrupted run followed by a resumed run, and a large file that uses chunked upload
-- [ ] Verify the second run after any successful sync plans zero actions (idempotence)
-- [ ] Run the suite in CI next to the existing integration tests
+- [x] Scenarios: initial sync each direction, edits on one side, edits on both sides (conflict), delete vs. edit, delete propagation on/off, nested folder create/delete, non-ASCII and space-containing names
+- [x] Scenarios: interrupted run followed by a resumed run, and a large file that uses chunked upload
+- [x] Verify the second run after any successful sync plans zero actions (idempotence)
+- [x] Run the suite in CI next to the existing integration tests
 
 **Dependencies:**
 
 - NUT-036
 
 
-<a id="nut-038" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-038" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Minimal nut sync CLI Command
 
 **ID:** NUT-038  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1028,24 +1033,24 @@ Expose the sync engine as a one-shot, headless `nut sync <local> <remote>` comma
 
 **Requirements:**
 
-- [ ] `nut sync <local> <remote>` with `--mode` (upload, download, two-way, upload-mirror, download-mirror), `--delete`, and `--conflict <policy>`
-- [ ] `-n/--dry-run` and `-i/--itemize-changes` printing the planned/applied actions in an rsync-like itemized format; `--json` for machine-readable output
-- [ ] Repeatable `--exclude` / `--include` patterns and an `--exclude-from <file>` option
-- [ ] Keep the state DB under the config dir, keyed by account + local + remote, and take a lock file to prevent overlapping runs
-- [ ] Exit codes: 0 success, distinct non-zero codes for partial failure, unresolved conflicts, and fatal errors
-- [ ] Document the command in `docs/cli-reference.md` with a cron example
+- [x] `nut sync <local> <remote>` with `--mode` (upload, download, two-way, upload-mirror, download-mirror), `--delete`, and `--conflict <policy>`
+- [x] `-n/--dry-run` and `-i/--itemize-changes` printing the planned/applied actions in an rsync-like itemized format; `--json` for machine-readable output
+- [x] Repeatable `--exclude` / `--include` patterns and an `--exclude-from <file>` option
+- [x] Keep the state DB under the config dir, keyed by account + local + remote, and take a lock file to prevent overlapping runs
+- [x] Exit codes: 0 success, distinct non-zero codes for partial failure, unresolved conflicts, and fatal errors
+- [x] Document the command in `docs/cli-reference.md` with a cron example
 
 **Dependencies:**
 
 - NUT-036
 
 
-<a id="nut-039" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-039" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Create UniFFI Mobile Bindings Crate
 
 **ID:** NUT-039  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -1053,23 +1058,24 @@ Create a `mobile_ffi` crate that exposes the client and sync engine to Kotlin (a
 
 **Requirements:**
 
-- [ ] Add a `mobile_ffi` crate (`cdylib` + `staticlib`) that uses UniFFI proc-macros
-- [ ] Expose login flow, account test, remote listing, folder pair CRUD, `sync_pair`, and cancellation as async functions
-- [ ] Define callback interfaces for `SecretStore`, `LocalFs`, and progress events so native code can implement them
-- [ ] Add a build script using `cargo-ndk` that produces `jniLibs` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, plus generated Kotlin bindings
-- [ ] Add a smoke test that calls a binding from a generated-Kotlin JVM test (or a Rust-side test of the FFI surface)
+- [x] Add a `mobile_ffi` crate (`cdylib` + `staticlib`) that uses UniFFI proc-macros
+- [x] Expose login flow, account test, remote listing, folder pair CRUD, `sync_pair`, and cancellation as async functions
+- [x] Define callback interfaces for `SecretStore`, `LocalFs`, and progress events so native code can implement them
+- [x] Add a build script using `cargo-ndk` that produces `jniLibs` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, plus generated Kotlin bindings
+- [x] Add a smoke test that calls a binding from a generated-Kotlin JVM test (or a Rust-side test of the FFI surface)
 
 **Dependencies:**
 
 - NUT-036
+- NUT-052
 
 
-<a id="nut-040" class="task" data-status="pending" data-task-type="foundation"></a>
+<a id="nut-040" class="task" data-status="done" data-task-type="foundation"></a>
 
 ### Scaffold Android App Project
 
 **ID:** NUT-040  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Foundation
 
 **Description:**  
@@ -1077,23 +1083,25 @@ Create the Android app under `android/`: a Kotlin + Jetpack Compose project that
 
 **Requirements:**
 
-- [ ] Add an `android/` Gradle project (Kotlin, Jetpack Compose, Material 3, min SDK 26, current target SDK)
-- [ ] Integrate the `mobile_ffi` build so `./gradlew assembleDebug` compiles the Rust libraries and generated bindings
-- [ ] Set up basic app structure: navigation, a ViewModel layer, and DataStore for non-secret settings
-- [ ] Add a CI job that builds the debug APK and runs unit tests
-- [ ] Choose the app name, application ID, and placeholder icon
+- [x] Add an `android/` Gradle project (Kotlin, Jetpack Compose, Material 3, min SDK 26, current target SDK)
+- [x] Integrate the `mobile_ffi` build so `./gradlew assembleDebug` compiles the Rust libraries and generated bindings
+- [x] Set up basic app structure: navigation, a ViewModel layer, and DataStore for non-secret settings
+- [x] Add a CI job that builds the debug APK and runs unit tests
+- [x] Add a JVM unit test that calls the generated Kotlin bindings (the Rust tests cannot catch names that clash in Kotlin)
+- [x] Use the app name "Folder Sync for Nextcloud" and application ID `me.majinnaibu.NextcloudFolderSync`
+- [x] Add a placeholder icon
 
 **Dependencies:**
 
 - NUT-039
 
 
-<a id="nut-041" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-041" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Account Login and Secure Credential Storage
 
 **ID:** NUT-041  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1101,23 +1109,25 @@ Let users connect one or more Nextcloud accounts from the phone using Login Flow
 
 **Requirements:**
 
-- [ ] Server URL entry with validation and server status check
-- [ ] Login Flow v2: open the login URL in a Custom Tab, poll via the Rust library, and return to the app on success
-- [ ] Implement `SecretStore` with Android Keystore-backed encryption
-- [ ] Account list screen: add, remove, and set a default account; show connection status
-- [ ] Manual app-password entry as a fallback
+- [x] Server URL entry with validation and server status check
+- [x] Login Flow v2: open the login URL in a Custom Tab, poll via the Rust library, and return to the app on success
+- [x] Implement `SecretStore` with Android Keystore-backed encryption
+- [x] Account list screen: add, remove, and set a default account; show connection status
+- [x] Manual app-password entry as a fallback
+- [x] Find the server from a partial address: `https` before `http` when no scheme is given, then the same in the `/nextcloud` folder; ask before using an unencrypted connection the user did not type
+- [x] Support logging in with an email address: look up the user ID that file paths need and store it with the account
 
 **Dependencies:**
 
 - NUT-040
 
 
-<a id="nut-042" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-042" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Folder Pair Setup
 
 **ID:** NUT-042  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1125,23 +1135,23 @@ Let users map a device folder to a Nextcloud folder and configure how it syncs. 
 
 **Requirements:**
 
-- [ ] Pick a local folder with `ACTION_OPEN_DOCUMENT_TREE` and persist the URI permission
-- [ ] Implement `LocalFs` over `DocumentFile` / `DocumentsContract` (list, stat, read, write via temp + rename, delete, mkdir; best-effort mtime)
-- [ ] Remote folder browser built on remote listing, with "create folder"
-- [ ] Pair settings: sync mode, delete policy, conflict policy, filter patterns, Wi-Fi only, charging only, and enabled/disabled
-- [ ] Folder pair list screen with add, edit, and delete (deleting a pair also clears its sync state)
+- [x] Pick a local folder with `ACTION_OPEN_DOCUMENT_TREE` and persist the URI permission
+- [x] Implement `LocalFs` over `DocumentFile` / `DocumentsContract` (list, stat, read, write via temp + rename, delete, mkdir; no mtime: Android offers no way to set it in a picked folder)
+- [x] Remote folder browser built on remote listing, with "create folder"
+- [x] Pair settings: sync mode, delete policy, conflict policy, filter patterns, Wi-Fi only, charging only, and enabled/disabled
+- [x] Folder pair list screen with add, edit, and delete (deleting a pair also clears its sync state)
 
 **Dependencies:**
 
 - NUT-041
 
 
-<a id="nut-043" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-043" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Manual Sync, Status, and Conflict UI
 
 **ID:** NUT-043  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1149,23 +1159,23 @@ Run a sync on demand and show users what happened, including conflicts that need
 
 **Requirements:**
 
-- [ ] "Sync now" per pair and for all pairs, with live progress (current file, bytes, counts) and cancel
-- [ ] Per-pair status: last sync time, result, files transferred, and errors
-- [ ] Conflicts screen: list deferred conflicts and resolve each by keeping local, keeping remote, or keeping both
-- [ ] Sync history / log screen with per-run summaries and error details
-- [ ] Dry-run preview showing what a sync would change before running it
+- [x] "Sync now" per pair and for all pairs, with live progress (current file, bytes, counts) and cancel
+- [x] Per-pair status: last sync time, result, files transferred, and errors
+- [x] Conflicts screen: list deferred conflicts and resolve each by keeping local, keeping remote, or keeping both
+- [x] Sync history / log screen with per-run summaries and error details
+- [x] Dry-run preview showing what a sync would change before running it
 
 **Dependencies:**
 
 - NUT-042
 
 
-<a id="nut-044" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-044" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Scheduled Background Sync
 
 **ID:** NUT-044  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1173,24 +1183,24 @@ Sync folder pairs automatically in the background on a schedule, respecting batt
 
 **Requirements:**
 
-- [ ] Per-pair periodic sync with WorkManager (intervals from 15 minutes up) that survives reboots and app updates
-- [ ] Apply the pair's constraints: unmetered network, charging, and battery not low
-- [ ] Promote long runs to a foreground service (`dataSync` type) with an ongoing progress notification and a cancel action
-- [ ] Retry with backoff on network errors; never run two syncs of the same pair at once
-- [ ] Notifications for failures and new conflicts (with a user setting to silence them)
-- [ ] Request battery-optimization exemption only when the user opts in, with an explanation
+- [x] Per-pair periodic sync with WorkManager (intervals from 15 minutes up) that survives reboots and app updates
+- [x] Apply the pair's constraints: unmetered network, charging, and battery not low
+- [x] Promote long runs to a foreground service (`dataSync` type) with an ongoing progress notification and a cancel action
+- [x] Retry with backoff on network errors; never run two syncs of the same pair at once
+- [x] Notifications for failures and new conflicts (with a user setting to silence them)
+- [x] Request battery-optimization exemption only when the user opts in, with an explanation
 
 **Dependencies:**
 
 - NUT-043
 
 
-<a id="nut-045" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-045" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Instant Sync on Local Changes
 
 **ID:** NUT-045  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1198,21 +1208,21 @@ For upload-capable pairs, start a sync soon after new files appear on the device
 
 **Requirements:**
 
-- [ ] Observe local changes for pairs with instant sync enabled (MediaStore `ContentObserver` / WorkManager content URI triggers)
-- [ ] Debounce bursts of changes and enqueue expedited work that respects the pair's constraints
-- [ ] Per-pair "instant sync" toggle in pair settings
+- [x] Observe local changes for pairs with instant sync enabled (`JobScheduler` content URI triggers on MediaStore; WorkManager's lose changes that start the app)
+- [x] Debounce bursts of changes and enqueue expedited work that respects the pair's constraints
+- [x] Per-pair "instant sync" toggle in pair settings
 
 **Dependencies:**
 
 - NUT-044
 
 
-<a id="nut-046" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-046" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Package and Release the Android App
 
 **ID:** NUT-046  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1220,11 +1230,11 @@ Produce signed release builds and prepare distribution channels.
 
 **Requirements:**
 
-- [ ] Release build configuration with R8/minification and release signing driven by CI secrets
-- [ ] Attach signed APK/AAB artifacts to tagged GitHub releases
-- [ ] Prepare F-Droid metadata (reproducible build notes, description, screenshots)
-- [ ] Prepare a Play Store listing draft, including the data safety form and the `dataSync` foreground service justification
-- [ ] Add an Android section to the docs and the website
+- [x] Release build configuration with R8/minification and release signing driven by CI secrets
+- [x] Attach signed APK/AAB artifacts to tagged GitHub releases
+- [x] Prepare F-Droid metadata (reproducible build notes, description, screenshots)
+- [x] Prepare a Play Store listing draft, including the data safety form and the `dataSync` foreground service justification
+- [x] Add an Android section to the docs and the website
 
 **Dependencies:**
 
@@ -1266,6 +1276,7 @@ An ad-free Android app that maps device folders to Nextcloud folders and keeps t
 - NUT-044
 - NUT-045
 - NUT-046
+- NUT-052
 
 
 <a id="nut-048" class="task" data-status="done" data-task-type="chore"></a>
@@ -1299,12 +1310,12 @@ Today a `v*` tag push immediately builds and publishes a public GitHub release, 
 - NUT-027
 
 
-<a id="nut-049" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-049" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Create Agent-Ready Template for the Draft-Then-Publish Release System
 
 **ID:** NUT-049  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1312,15 +1323,15 @@ Package the build and release system from NUT-048 as a template that another AI 
 
 **Requirements:**
 
-- [ ] Add the template at `docs/templates/release-system-setup.md`, written as instructions to an agent: goal, prerequisites, ordered setup steps, and a definition of done
-- [ ] Describe the model: tag-derived versions, CI on branches, PRs, and tags; release tags produce a draft release from CI-built artifacts; a manual Release workflow validates the tag, requires passing CI, fast-forwards `main`, creates `releases/vX.Y.Z`, publishes the draft, then runs downstream publish steps (e.g. GitHub Pages)
-- [ ] Reference the reference workflow files (`ci.yml`, `release.yml`, `deploy.yml`) by URL under `https://github.com/headhunter45/NextcloudUploadTool/tree/develop/.github/workflows` instead of embedding them, and say which parts are project-specific (build matrix, toolchains, artifact names) and which are generic (tag validation, CI check, branch handling, draft promotion)
-- [ ] Include or link the portable scripts (`compute-version.sh`, `changelog.sh`, and the CI-check helper), with their contracts: inputs, outputs, exit codes, versioning rules, and changelog format
-- [ ] List the placeholders and decisions to resolve: default and integration branches, release branch prefix, the required CI check name, artifact list, prerelease suffix rules, extra publish targets, and whether to promote drafts or rebuild
-- [ ] List the GitHub settings the workflows depend on: required status checks or rulesets on `main`/`develop`, workflow permissions, the `github-pages` environment's deployment branch rules, Pages source set to GitHub Actions, and any secrets for extra publish targets
-- [ ] Include a verification checklist: a `-dev` tag creates no release; a release tag creates a draft with every artifact and the changelog notes; the Release workflow refuses an untested commit and a commit not on `develop`; a valid release publishes, moves branches, and deploys Pages
-- [ ] Include an adaptation section for non-Rust projects (where the version is injected into the build, and where artifacts come from), and a short troubleshooting section (e.g. the environment protection rejection for tag-triggered Pages deploys)
-- [ ] Link the template from the release process documentation added in NUT-048
+- [x] Add the template at `docs/templates/release-system-setup.md`, written as instructions to an agent: goal, prerequisites, ordered setup steps, and a definition of done
+- [x] Describe the model: tag-derived versions, CI on branches, PRs, and tags; release tags produce a draft release from CI-built artifacts; a manual Release workflow validates the tag, requires passing CI, fast-forwards `main`, creates `releases/vX.Y.Z`, publishes the draft, then runs downstream publish steps (e.g. GitHub Pages)
+- [x] Reference the reference workflow files (`ci.yml`, `release.yml`, `deploy.yml`) by URL under `https://github.com/headhunter45/NextcloudUploadTool/tree/develop/.github/workflows` instead of embedding them, and say which parts are project-specific (build matrix, toolchains, artifact names) and which are generic (tag validation, CI check, branch handling, draft promotion)
+- [x] Include or link the portable scripts (`compute-version.sh`, `changelog.sh`, and the CI-check helper), with their contracts: inputs, outputs, exit codes, versioning rules, and changelog format
+- [x] List the placeholders and decisions to resolve: default and integration branches, release branch prefix, the required CI check name, artifact list, prerelease suffix rules, extra publish targets, and whether to promote drafts or rebuild
+- [x] List the GitHub settings the workflows depend on: required status checks or rulesets on `main`/`develop`, workflow permissions, the `github-pages` environment's deployment branch rules, Pages source set to GitHub Actions, and any secrets for extra publish targets
+- [x] Include a verification checklist: a `-dev` tag creates no release; a release tag creates a draft with every artifact and the changelog notes; the Release workflow refuses an untested commit and a commit not on `develop`; a valid release publishes, moves branches, and deploys Pages
+- [x] Include an adaptation section for non-Rust projects (where the version is injected into the build, and where artifacts come from), and a short troubleshooting section (e.g. the environment protection rejection for tag-triggered Pages deploys)
+- [x] Link the template from the release process documentation added in NUT-048
 
 **Dependencies:**
 
@@ -1348,6 +1359,109 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 **Dependencies:**
 
 - NUT-029
+
+
+<a id="nut-051" class="task" data-status="done" data-task-type="chore"></a>
+
+### Clean Up All Clippy Warnings
+
+**ID:** NUT-051  
+**Status:** Done  
+**Type:** Chore
+
+**Description:**  
+`cargo clippy --workspace --all-targets` reports warnings that predate the Android sync work, and that work may leave a few more. Once the Android tasks are finished, fix every Clippy warning in the workspace so new warnings stand out. As of NUT-036 there are 12: `nextcloud_client` (manual `div_ceil` in `client.rs`, a derivable `Default` impl and two `unwrap_or_else` closures in `sharing.rs`), the `cli` binary (five needless borrows in `main.rs`), and the `cli` integration tests (`trim` before `split_whitespace` and a collapsible `if`).
+
+**Requirements:**
+
+- [x] `cargo clippy --workspace --all-targets` reports no warnings, including the GUI crate (`gui/src-tauri`) and code added by the Android tasks
+- [x] Also clean with `--no-default-features --features rustls` for `nextcloud_client` and `nextcloud_sync` (the Android build)
+- [x] Fixes do not change behaviour; any `#[allow(...)]` is narrowly scoped and has a comment explaining why
+- [x] `cargo test --workspace` passes and the GUI still builds
+- [x] Add a Clippy step to CI that fails on warnings (`-D warnings`) so the workspace stays clean
+
+**Dependencies:**
+
+- NUT-046
+
+
+<a id="nut-052" class="task" data-status="done" data-task-type="bug"></a>
+
+### Detect Same-Second Server Changes with Checksums
+
+**ID:** NUT-052  
+**Status:** Done  
+**Type:** Bug
+
+**Description:**  
+Nextcloud can keep a file's ETag when the file is overwritten within the same second, even when its size and content change (measured on Nextcloud 35.0.4: 10/10 immediate overwrites, 8/10 with a different `X-OC-MTime`, 0/5 when the writes were 1.1 s apart). The cause is `lib/private/Files/Cache/Scanner.php`, which reuses the cached ETag when the whole-second storage mtime is unchanged. The planner also treats two files with the same size and modification time as identical, so a same-size edit on both sides in the same second is missed (seen while writing the NUT-038 integration test). The planner also compares only the ETag for server files, not their size: the NUT-037 scenarios showed a server edit from 6 to 14 bytes, made in the same second as the previous upload, being missed and never picked up by later runs. Those scenarios currently wait just over a second before overwriting a server file; remove that wait in `remote_put` once this is fixed.
+
+Close the gap with SHA1 checksums. Nextcloud stores an `OC-Checksum` header sent with an upload and returns it as `oc:checksums` in `PROPFIND` and as `OC-Checksum` on `GET`. It never verifies it, it clears it when a client overwrites the file without one, it keeps it across moves and renames, and it stores one sent on the final `MOVE` of a chunked upload. `PROPPATCH` on `oc:checksums` is forbidden, so a checksum can only be set by uploading. No custom `nut:checksum` property is needed.
+
+The state database keeps two separate things per file: the server's checksum exactly as last seen (the full `oc:checksums` value, whatever algorithms it lists, or none), and our own SHA1 of the local content. Server changes are found by comparing the server's current checksum with the recorded server checksum, never with our local SHA1. So a file downloaded without a checksum is recorded as "server had none", and it only counts as changed if a checksum later appears; a file whose checksum was uploaded by another client (wrong, or another algorithm) only counts as changed if that value changes. A changed checksum means the server side changed. The planner handles it as a server change (download, or a conflict if the local file also changed), never as a reason to upload. Local changes are still found from the local size and modification time (and the stored SHA1). What stays open: files never uploaded with a checksum, overwritten twice in the same second by a client that sends none, with the size unchanged.
+
+**Requirements:**
+
+- [x] Every upload sends `OC-Checksum: SHA1:<hex>`: single `PUT` uploads hash the file first; chunked uploads hash the bytes as they are sent and send the checksum on the final `MOVE`, so large files are read once and the checksum always matches the bytes uploaded
+- [x] Folder listings request `oc:checksums` and expose the SHA1 (if any) on remote entries; downloads read the `OC-Checksum` header
+- [x] The state database records, per file, the server's size and its checksum string exactly as returned (all algorithms, or none) alongside the ETag, and separately our content SHA1 together with the local size and modification time it was computed for; after an upload the recorded server checksum is the `SHA1:` value we sent, after a download it is whatever the server returned (possibly none) while our SHA1 is computed from the downloaded bytes; bump the schema version and migrate existing databases (existing rows get "server checksum unknown", which is filled in from the next listing without counting as a change)
+- [x] Hashes come for free during uploads and downloads and are reused while the local size and modification time are unchanged; unchanged files are never re-read
+- [x] The planner counts a server file as unchanged only if its ETag, size and checksum string all match what the database recorded for the server; our local SHA1 is never compared with the recorded server checksum for this (a downloaded file without a checksum stays unchanged while its ETag and size match and it still has none, and is never re-uploaded because of it)
+- [x] When both sides changed and the sizes match, hash the local file (or reuse its stored hash) and compare it with the server's current `SHA1:` checksum: equal means in sync and only the state is recorded; different means a conflict; if the server has no SHA1 (none, or only other algorithms) the contents can't be compared without downloading, so it is a conflict
+- [x] Optionally, a local file whose modification time changed but whose size and stored hash still match is not re-uploaded
+- [x] Unit tests for the planner rules and the migration; an integration test on the real server that overwrites a synced file in the same second with the same ETag and confirms the change is detected
+- [x] Update `docs/cli-reference.md` (how changes are detected) and CHANGELOG.md
+
+**Dependencies:**
+
+- NUT-036
+- NUT-038
+
+
+<a id="nut-053" class="task" data-status="done" data-task-type="bug"></a>
+
+### Fix Email Logins in the CLI and Desktop App
+
+**ID:** NUT-053  
+**Status:** Done  
+**Type:** Bug
+
+**Description:**  
+Nextcloud lets users log in with their email address, and Login Flow v2 then returns the email as the login name. Authentication needs that login name, but WebDAV paths (`/remote.php/dav/files/<user id>/`) need the user ID, so after an email login every file request fails with 404. NUT-041 fixed this for the Android app: the library can look up the user ID (`fetch_user_id`) and keep it with the account (`set_user_id`). `nut login` and the desktop app did not use it yet.
+
+**Requirements:**
+
+- [x] `nut login` (browser, `--manual`, and `--username`/`--app-password`) looks up the user ID and stores it with the account
+- [x] The desktop app's browser and manual logins do the same
+- [x] Never lose the app password from a browser login because the lookup failed
+- [x] Integration test: log in with an email address, then upload a file
+
+**Dependencies:**
+
+- NUT-041
+
+
+<a id="nut-054" class="task" data-status="done" data-task-type="feature"></a>
+
+### Follow the Home Page's Redirect When Finding a Server
+
+**ID:** NUT-054  
+**Status:** Done  
+**Type:** Feature
+
+**Description:**  
+Server address detection (NUT-041) tries the address itself and its `/nextcloud` folder. Hosts that keep Nextcloud in a folder with another name often redirect their home page to it, so following that redirect finds the server without guessing names.
+
+**Requirements:**
+
+- [x] When the root and `/nextcloud` are not a Nextcloud, open the home page (`https` before `http`) and check the address its HTTP redirects lead to
+- [x] Only do so when the user typed no folder, and never for a scheme that could not be reached
+- [x] Keep asking before a login over an unencrypted address the user did not type
+
+**Dependencies:**
+
+- NUT-041
+
 
 ---
 

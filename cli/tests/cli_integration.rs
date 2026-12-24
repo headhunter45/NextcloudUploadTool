@@ -42,6 +42,9 @@ impl Drop for TempDir {
     }
 }
 
+/// The email address the mock server's `admin` logs in with.
+const MOCK_EMAIL: &str = "admin@example.com";
+
 /// Shared state for the in-process Nextcloud WebDAV + OCS Sharing mock server
 /// used when an external Docker/Podman `NEXTCLOUD_TEST_URL` is not provided.
 #[derive(Default)]
@@ -126,7 +129,7 @@ async fn handle_connection(
         return Ok(());
     }
 
-    let parts: Vec<&str> = request_line.trim().split_whitespace().collect();
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return Ok(());
     }
@@ -189,6 +192,27 @@ async fn handle_connection(
     if method == "GET" && path == "/status.php" {
         let json = r#"{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"29.0.0.1","versionstring":"29.0.0","edition":"","productname":"Nextcloud"}"#;
         return write_response(&mut stream, "200 OK", "application/json", json.as_bytes()).await;
+    }
+
+    if method == "GET" && path == "/ocs/v2.php/cloud/user" {
+        let json = r#"{"ocs":{"meta":{"status":"ok","statuscode":200,"message":"OK"},"data":{"id":"admin"}}}"#;
+        return write_response(&mut stream, "200 OK", "application/json", json.as_bytes()).await;
+    }
+    if method == "POST" && path == "/index.php/login/v2" {
+        let json = format!(
+            r#"{{"poll":{{"token":"t","endpoint":"{base_url}/login/v2/poll"}},"login":"{base_url}/flow"}}"#
+        );
+        return write_response(&mut stream, "200 OK", "application/json", json.as_bytes()).await;
+    }
+    if method == "POST" && path == "/login/v2/poll" {
+        let json = format!(
+            r#"{{"server":"{base_url}","loginName":"{MOCK_EMAIL}","appPassword":"app-password"}}"#
+        );
+        return write_response(&mut stream, "200 OK", "application/json", json.as_bytes()).await;
+    }
+    // As on a real server, file paths work with the user ID only.
+    if path.starts_with("/remote.php/dav/files/") && !path.starts_with("/remote.php/dav/files/admin/") {
+        return write_response(&mut stream, "404 Not Found", "text/plain", b"").await;
     }
 
     // 2. WebDAV endpoints: /remote.php/dav/files/<user>/<relpath>
@@ -285,25 +309,24 @@ async fn handle_connection(
     }
 
     // 4. Direct download URL: GET /index.php/s/<token>/download
-    if method == "GET" {
-        if let Some(rest) = path.strip_prefix("/index.php/s/") {
-            if let Some(token) = rest.strip_suffix("/download") {
-                let data_opt = {
-                    let st = state.lock().unwrap();
-                    st.shares
-                        .get(token)
-                        .and_then(|file_path| st.files.get(file_path).cloned())
-                };
-                if let Some(bytes) = data_opt {
-                    return write_response(
-                        &mut stream,
-                        "200 OK",
-                        "application/octet-stream",
-                        &bytes,
-                    )
-                    .await;
-                }
-            }
+    if method == "GET"
+        && let Some(rest) = path.strip_prefix("/index.php/s/")
+        && let Some(token) = rest.strip_suffix("/download")
+    {
+        let data_opt = {
+            let st = state.lock().unwrap();
+            st.shares
+                .get(token)
+                .and_then(|file_path| st.files.get(file_path).cloned())
+        };
+        if let Some(bytes) = data_opt {
+            return write_response(
+                &mut stream,
+                "200 OK",
+                "application/octet-stream",
+                &bytes,
+            )
+            .await;
         }
     }
 
@@ -381,6 +404,69 @@ async fn test_cli_login_and_account_management() {
     assert_eq!(arr[0]["username"], server.username);
     assert_eq!(arr[0]["label"], "IntegrationAccount");
     assert_eq!(arr[0]["is_default"], true);
+}
+
+/// Uploads a file with the default account and checks the user ID stored for it.
+fn assert_email_account_works(config_dir: &TempDir, email: &str) {
+    let list = nut_cmd(config_dir.path())
+        .args(["accounts", "--json"])
+        .output()
+        .unwrap();
+    let accounts: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(accounts[0]["username"], email);
+    assert_eq!(accounts[0]["user_id"], "admin");
+
+    let file = config_dir.path().join("email-login.txt");
+    fs::write(&file, "hello").unwrap();
+    let upload = nut_cmd(config_dir.path())
+        .args(["upload", file.to_str().unwrap(), "--remote-dir", "EmailLogin"])
+        .output()
+        .unwrap();
+    assert!(
+        upload.status.success(),
+        "upload failed: {}",
+        String::from_utf8_lossy(&upload.stderr)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_cli_login_with_email_address() {
+    let server = TestServerEndpoint::acquire().await;
+    let config_dir = TempDir::new("config_email");
+    // An app password belongs to the name it was created with, so this uses the account's own.
+    let email = std::env::var("NEXTCLOUD_TEST_EMAIL").unwrap_or_else(|_| MOCK_EMAIL.into());
+    let password = std::env::var("NEXTCLOUD_TEST_PASS").unwrap_or(server.password.clone());
+
+    let output = nut_cmd(config_dir.path())
+        .args(["login", &server.base_url, "-u", &email, "-p", &password])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "nut login failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_email_account_works(&config_dir, &email);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_cli_browser_login_with_email_address() {
+    if std::env::var("NEXTCLOUD_TEST_URL").is_ok_and(|url| !url.trim().is_empty()) {
+        return; // Approving the login on a real server takes a person with a browser.
+    }
+    let server = TestServerEndpoint::acquire().await;
+    let config_dir = TempDir::new("config_browser_email");
+
+    let output = nut_cmd(config_dir.path())
+        .args(["login", &server.base_url, "--no-browser", "--label", "Mail"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "nut login failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_email_account_works(&config_dir, MOCK_EMAIL);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

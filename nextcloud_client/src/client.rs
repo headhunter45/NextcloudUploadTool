@@ -7,6 +7,7 @@ use crate::config::ClientConfig;
 use crate::error::{NextcloudError, Result};
 use crate::models::{UploadOptions, UploadResult};
 use crate::progress::ProgressCallback;
+use crate::sharing::OcsEnvelope;
 
 /// Response payload from Nextcloud's `/status.php` endpoint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,22 +93,89 @@ impl NextcloudClient {
         self.config.credentials.as_ref().map(|c| c.username.as_str())
     }
 
+    /// The user's ID on the server, used in WebDAV paths: the configured one, else the
+    /// username.
+    pub fn user_id(&self) -> Option<&str> {
+        let credentials = self.config.credentials.as_ref()?;
+        Some(credentials.user_id.as_deref().unwrap_or(&credentials.username))
+    }
+
+    /// Ask the server for the ID of the user this client logs in as. It differs from the
+    /// username when that is an email address, and WebDAV paths only work with the ID.
+    pub async fn fetch_user_id(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        struct User {
+            id: String,
+        }
+
+        let url = self.config.server_url.join("ocs/v2.php/cloud/user?format=json")?;
+        let response = self.http.get(url).send().await?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(NextcloudError::AuthenticationFailed {
+                username: self.username().unwrap_or_default().to_string(),
+                message: "Invalid credentials or unauthorized access".to_string(),
+            });
+        }
+        let envelope: OcsEnvelope<User> = response.error_for_status()?.json().await?;
+        Ok(envelope.into_data()?.id)
+    }
+
+    /// Check that the login works, including access to the user's files, and return the
+    /// user's ID to store with the account (see [`Self::fetch_user_id`]).
+    pub async fn verify_login(&self) -> Result<String> {
+        let user_id = self.fetch_user_id().await?;
+        let mut client = self.clone();
+        if let Some(credentials) = &mut client.config.credentials {
+            credentials.user_id = Some(user_id.clone());
+        }
+        client.test_connection().await?;
+        Ok(user_id)
+    }
+
     /// Build the full WebDAV URL for a given remote file path.
     ///
     /// Nextcloud WebDAV endpoint format:
-    /// `https://<host>/remote.php/dav/files/<username>/<path>`
+    /// `https://<host>/remote.php/dav/files/<user id>/<path>`
+    ///
+    /// Each path segment is percent-encoded, so names may contain `#`, `?`, `%`, spaces,
+    /// and non-ASCII characters. A trailing slash in `remote_path` is kept.
     pub fn webdav_url(&self, remote_path: &str) -> Result<Url> {
-        let username = self.username().ok_or_else(|| {
+        let user_id = self.user_id().ok_or_else(|| {
             NextcloudError::Other("Cannot generate WebDAV URL without username credentials".into())
         })?;
+        let trailing_slash = remote_path.is_empty() || remote_path.ends_with('/');
+        self.dav_url(
+            &["remote.php", "dav", "files", user_id],
+            remote_path,
+            trailing_slash,
+        )
+    }
 
-        let clean_path = remote_path.trim_start_matches('/');
-        let path_segment = format!("remote.php/dav/files/{username}/{clean_path}");
-
-        self.config
-            .server_url
-            .join(&path_segment)
-            .map_err(NextcloudError::from)
+    /// Builds `<server_url>/<prefix...>/<remote_path...>`, percent-encoding every segment.
+    ///
+    /// Each name between slashes is encoded on its own, so characters such as `#`, `?`, `%`
+    /// and spaces stay part of the name instead of starting a URL fragment or query, or
+    /// being read as an escape. Empty segments are dropped (`a//b` is `a/b`).
+    pub(crate) fn dav_url(
+        &self,
+        prefix: &[&str],
+        remote_path: &str,
+        trailing_slash: bool,
+    ) -> Result<Url> {
+        let mut url = self.config.server_url.clone();
+        {
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|_| NextcloudError::Other("Server URL cannot be a base URL".into()))?;
+            segments
+                .pop_if_empty()
+                .extend(prefix)
+                .extend(remote_path.split('/').filter(|s| !s.is_empty()));
+            if trailing_slash {
+                segments.push("");
+            }
+        }
+        Ok(url)
     }
 
     /// Build the OCS sharing API URL.
@@ -171,8 +239,15 @@ impl NextcloudClient {
         options: &UploadOptions,
         progress: Option<ProgressCallback>,
     ) -> Result<UploadResult> {
-        let bytes_uploaded = self
-            .upload_file(local_path, &options.remote_path, progress)
+        let uploaded = self
+            .upload_file_with(
+                local_path,
+                &options.remote_path,
+                &crate::webdav::UploadParams {
+                    callback: progress,
+                    ..Default::default()
+                },
+            )
             .await?;
 
         let (share_url, direct_download_url) = if options.create_share {
@@ -186,10 +261,9 @@ impl NextcloudClient {
         };
 
         Ok(UploadResult {
-            remote_path: options.remote_path.clone(),
-            bytes_uploaded,
             share_url,
             direct_download_url,
+            ..uploaded
         })
     }
 }
@@ -197,7 +271,7 @@ impl NextcloudClient {
 /// Simple Base64 encoder helper avoiding extra external crate dependencies.
 fn base64_encode(data: &[u8]) -> String {
     const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
 
     for chunk in data.chunks(3) {
         let b0 = chunk[0];
@@ -243,6 +317,42 @@ mod tests {
             url.as_str(),
             "https://nextcloud.example.com/remote.php/dav/files/bob/Documents/test.pdf"
         );
+    }
+
+    #[test]
+    fn webdav_url_encodes_each_segment() {
+        let config = ClientConfig::new(
+            "https://cloud.example.com/nextcloud",
+            Some(AccountCredentials::new("tom@example.com", "app-pass")),
+        )
+        .unwrap();
+        let client = NextcloudClient::new(config).unwrap();
+        let url = |p: &str| client.webdav_url(p).unwrap().to_string();
+        let root = "https://cloud.example.com/nextcloud/remote.php/dav/files/tom@example.com";
+
+        assert_eq!(url(""), format!("{root}/"));
+        assert_eq!(url("/Docs/"), format!("{root}/Docs/"));
+        assert_eq!(url("a#b.txt"), format!("{root}/a%23b.txt"));
+        assert_eq!(url("a?b.txt"), format!("{root}/a%3Fb.txt"));
+        assert_eq!(url("50% off.txt"), format!("{root}/50%25%20off.txt"));
+        assert_eq!(
+            url("%41.txt"),
+            format!("{root}/%2541.txt"),
+            "an existing escape is not decoded"
+        );
+        assert_eq!(
+            url("Docs//café 日本.txt"),
+            format!("{root}/Docs/caf%C3%A9%20%E6%97%A5%E6%9C%AC.txt")
+        );
+        assert_eq!(
+            url("a+b.txt"),
+            format!("{root}/a+b.txt"),
+            "plus is literal in a path"
+        );
+
+        let parsed = client.webdav_url("x/a#b?c.txt").unwrap();
+        assert_eq!(parsed.query(), None);
+        assert_eq!(parsed.fragment(), None);
     }
 
     #[test]

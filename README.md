@@ -1,6 +1,6 @@
 # Nextcloud Upload Tool (`nut`)
 
-[![CI](https://github.com/majinnaibu/nextclouduploadtool/actions/workflows/ci.yml/badge.svg)](https://github.com/majinnaibu/nextclouduploadtool/actions/workflows/ci.yml)
+[![CI](https://github.com/headhunter45/NextcloudUploadTool/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/headhunter45/NextcloudUploadTool/actions/workflows/ci.yml?query=branch%3Adevelop)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A fast, cross-platform CLI tool and desktop GUI application for uploading files to Nextcloud and instantly generating direct download / public share links.
@@ -25,6 +25,7 @@ A fast, cross-platform CLI tool and desktop GUI application for uploading files 
 - 💡 **[Automation & Scripting Recipes](docs/automation-recipes.md)**: Real-world examples for pipelines (`stdin`, `pv`, `mysqldump`, `curl`), `jq` parsing, and CI/CD workflows.
 - 📦 **[Installation Guide](docs/installation.md)**: Pre-built binaries, packages (`.dmg`, `.deb`, `.rpm`, `.msi`, `.AppImage`), and source compilation instructions.
 - 🖥️ **[GUI User Guide](docs/gui-guide.md)**: Walkthrough of the desktop app, drag-and-drop queue, retry mechanics, and account management.
+- 📱 **[Android App Guide](docs/android-app.md)**: Folder Sync for Nextcloud, the ad-free Android app that keeps folders in sync.
 - 👥 **[Multi-Account Guide](docs/multi-account.md)**: Managing multiple servers, switching active defaults, and CLI/GUI token sharing.
 - 🏗️ **[Architecture & Developer Guide](docs/architecture.md)**: Workspace layout, WebDAV/OCS protocol implementation, and Tauri IPC bridge.
 - 🚀 **[Building & Releasing](docs/releasing.md)**: Tag-based versioning, CI draft releases, and the manual release workflow.
@@ -36,7 +37,7 @@ A fast, cross-platform CLI tool and desktop GUI application for uploading files 
 ### Prerequisites
 
 - Rust toolchain
-- Node.js 20+ and npm
+- Node.js 24+ and npm
 - macOS Xcode Command Line Tools: `xcode-select --install`
 
 ### Build the CLI

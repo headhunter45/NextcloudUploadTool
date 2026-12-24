@@ -29,8 +29,13 @@ pub const DEFAULT_USER_AGENT: &str = concat!("NextcloudUploadTool/", env!("NUT_V
 /// Credentials used to authenticate against a Nextcloud instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountCredentials {
+    /// The name the user logs in with, which may be an email address.
     pub username: String,
     pub app_password: String,
+    /// The user's ID on the server, which file paths are built from, if it differs from
+    /// `username` (see [`NextcloudClient::fetch_user_id`](crate::NextcloudClient::fetch_user_id)).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
 }
 
 impl AccountCredentials {
@@ -38,7 +43,14 @@ impl AccountCredentials {
         Self {
             username: username.into(),
             app_password: app_password.into(),
+            user_id: None,
         }
+    }
+
+    /// Set the user's ID on the server.
+    pub fn with_user_id(mut self, user_id: Option<String>) -> Self {
+        self.user_id = user_id;
+        self
     }
 }
 

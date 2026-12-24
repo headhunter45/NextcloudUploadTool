@@ -3,8 +3,17 @@ name = "nextcloud_client"
 version = "0.2.0"
 edition = "2024"
 
+[features]
+default = ["desktop", "native-tls"]
+# OS keyring, user config directory, and opening the login page in a browser.
+desktop = ["dep:keyring", "dep:dirs", "dep:open"]
+# TLS through the platform library (OpenSSL vendored where one is needed).
+native-tls = ["reqwest/default-tls", "reqwest/native-tls-vendored"]
+# Pure-Rust TLS with bundled Mozilla roots, for mobile targets.
+rustls = ["reqwest/rustls-tls"]
+
 [dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "default-tls", "native-tls-vendored"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 tokio = { version = "1", features = ["sync", "fs", "io-util", "macros", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 futures-util = { version = "0.3", default-features = false }
@@ -14,9 +23,12 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
 url = { version = "2.5", features = ["serde"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "vendored"] }
-dirs = "6.0"
-open = "5.3"
+percent-encoding = "2.3"
+quick-xml = "0.41"
+sha1 = "0.10"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "vendored"], optional = true }
+dirs = { version = "6.0", optional = true }
+open = { version = "5.3", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["net", "rt", "macros", "time", "io-util"] }

@@ -100,6 +100,12 @@ pub async fn poll_login_flow(
             is_default,
         )
         .map_err(|e| e.to_string())?;
+        // The account is saved, so a failed lookup is no reason to report a failed login.
+        // Without the ID the login name is used, which is right unless it is an email address.
+        match CredentialStore::resolve_user_id(&account.id).await {
+            Ok(resolved) => account = resolved,
+            Err(e) => eprintln!("Could not look up the user ID of {}: {e}", account.id),
+        }
 
         if let Some(lbl) = label {
             account.label = Some(lbl);
@@ -130,7 +136,7 @@ pub async fn manual_login(
     let client = NextcloudClient::new(config).map_err(|e| e.to_string())?;
 
     // Verify connectivity and credentials
-    client.test_connection().await.map_err(|e| e.to_string())?;
+    let user_id = client.verify_login().await.map_err(|e| e.to_string())?;
 
     let mut account = CredentialStore::save_account(
         normalized.as_str(),
@@ -139,6 +145,7 @@ pub async fn manual_login(
         is_default,
     )
     .map_err(|e| e.to_string())?;
+    CredentialStore::set_user_id(&account.id, &user_id).map_err(|e| e.to_string())?;
 
     if let Some(lbl) = label {
         account.label = Some(lbl);

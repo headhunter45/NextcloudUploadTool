@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Folder Sync for Nextcloud</string>
+
+    <string name="folders_title">Folders</string>
+    <string name="folders_empty">No folders are set up to sync yet.</string>
+
+    <string name="add_folder">Add folder</string>
+    <string name="edit_folder">Edit folder</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="ok">OK</string>
+    <string name="folder_paused">Paused</string>
+    <string name="folder_account_missing">Its account was removed. Edit this folder to choose another.</string>
+    <string name="folder_access_missing">The device folder can\'t be opened. Edit this folder to choose it again.</string>
+    <string name="delete_folder_title">Stop syncing this folder?</string>
+    <string name="delete_folder_text">\"%1$s\" will no longer be synced. The files on this device and in your Nextcloud stay where they are.</string>
+    <string name="stop_syncing">Stop syncing</string>
+
+    <string name="folder_details">Folder</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_all">Sync all</string>
+    <string name="cancel_sync">Cancel sync</string>
+    <string name="sync_waiting">Waiting for another sync…</string>
+    <string name="sync_comparing">Looking for changes…</string>
+    <string name="sync_stopping">Finishing the current files…</string>
+    <string name="sync_progress">%1$d of %2$d</string>
+    <string name="sync_progress_bytes">%1$d of %2$d · %3$s of %4$s</string>
+    <string name="never_synced">Never synced</string>
+    <string name="just_now">just now</string>
+    <plurals name="conflicts_waiting">
+        <item quantity="one">%1$d conflict needs your decision</item>
+        <item quantity="other">%1$d conflicts need your decision</item>
+    </plurals>
+
+    <string name="automatic">Automatic · %1$s</string>
+    <string name="automatic_instant">Automatic · %1$s, and soon after changes</string>
+    <string name="channel_progress">Running syncs</string>
+    <string name="channel_problems">Problems and conflicts</string>
+    <string name="notification_syncing">Syncing %1$s</string>
+    <string name="notification_failed">%1$s could not be synced</string>
+
+    <string name="history">History</string>
+    <string name="show_details">Show details</string>
+    <string name="run_done">Synced</string>
+    <string name="run_cancelled">Cancelled</string>
+    <plurals name="run_errors">
+        <item quantity="one">%1$d file could not be synced</item>
+        <item quantity="other">%1$d files could not be synced</item>
+    </plurals>
+    <string name="run_folder_missing">The folder on this device or in Nextcloud is gone</string>
+    <string name="run_local_storage">Files on this device can\'t be read or written</string>
+    <string name="run_no_changes">Nothing to do</string>
+    <string name="run_uploaded">%1$d uploaded (%2$s)</string>
+    <string name="run_downloaded">%1$d downloaded (%2$s)</string>
+    <string name="run_folders">Folders created: %1$d</string>
+    <string name="run_deleted_local">%1$d deleted here</string>
+    <string name="run_deleted_remote">%1$d deleted in Nextcloud</string>
+    <string name="run_conflicts_resolved">Conflicts resolved: %1$d</string>
+    <string name="run_conflicts_open">Conflicts left: %1$d</string>
+    <string name="run_more_errors">And %1$d more</string>
+    <string name="run_skipped">Changed during the sync, so left for the next one:\n%1$s</string>
+    <string name="run_copies">Other versions were kept as:\n%1$s</string>
+
+    <string name="preview">Preview</string>
+    <string name="preview_empty">Everything is in sync.</string>
+    <string name="action_create_local">Create folder here</string>
+    <string name="action_create_remote">Create folder in Nextcloud</string>
+    <string name="action_upload">Upload</string>
+    <string name="action_download">Download</string>
+    <string name="action_delete_local">Delete here</string>
+    <string name="action_delete_remote">Delete in Nextcloud</string>
+    <string name="action_conflict">Changed on both sides</string>
+
+    <string name="conflicts_title">Conflicts</string>
+    <string name="conflicts_empty">There are no conflicts.</string>
+    <string name="conflicts_resolve">Resolve conflicts</string>
+    <string name="conflicts_apply">Apply and sync</string>
+    <string name="conflict_both_created">Different files were added on both sides.</string>
+    <string name="conflict_both_modified">The file was changed on both sides.</string>
+    <string name="conflict_remote_deleted">The file was changed here, but deleted in Nextcloud.</string>
+    <string name="conflict_local_deleted">The file was changed in Nextcloud, but deleted here.</string>
+    <string name="conflict_type_mismatch">This is a file on one side and a folder on the other. The file will be renamed.</string>
+    <string name="conflict_local_version">On this device: %1$s</string>
+    <string name="conflict_remote_version">In Nextcloud: %1$s</string>
+    <string name="conflict_deleted">deleted</string>
+    <string name="resolve_upload_again">Keep the file and upload it again</string>
+    <string name="resolve_download_again">Keep the file and download it again</string>
+    <string name="resolve_delete_local">Delete it here too</string>
+    <string name="resolve_delete_remote">Delete it in Nextcloud too</string>
+
+    <string name="pair_no_account">Connect a Nextcloud account first.</string>
+    <string name="pair_account">Account</string>
+    <string name="pair_local">Folder on this device</string>
+    <string name="pair_remote">Folder in Nextcloud</string>
+    <string name="pair_choose">Tap to choose</string>
+    <string name="pair_all_files">All files</string>
+    <string name="pair_mode">What to sync</string>
+    <string name="mode_two_way">Both ways</string>
+    <string name="mode_two_way_text">Changes on either side are copied to the other.</string>
+    <string name="mode_upload">Upload only</string>
+    <string name="mode_upload_text">Files on this device are copied to Nextcloud. Changes there are left alone.</string>
+    <string name="mode_download">Download only</string>
+    <string name="mode_download_text">Files in Nextcloud are copied to this device. Changes here are left alone.</string>
+    <string name="mode_upload_mirror">Make Nextcloud match this device</string>
+    <string name="mode_upload_mirror_text">Changes made in Nextcloud are undone.</string>
+    <string name="mode_download_mirror">Make this device match Nextcloud</string>
+    <string name="mode_download_mirror_text">Changes made on this device are undone.</string>
+    <string name="pair_deletes">Sync deletions</string>
+    <string name="deletes_two_way">Deleting a file on one side deletes it on the other.</string>
+    <string name="deletes_upload">Deleting a file on this device deletes it in Nextcloud.</string>
+    <string name="deletes_download">Deleting a file in Nextcloud deletes it on this device.</string>
+    <string name="deletes_upload_mirror">Files that are not on this device are deleted from Nextcloud, even ones that were there before.</string>
+    <string name="deletes_download_mirror">Files that are not in Nextcloud are deleted from this device, even ones that were there before.</string>
+    <string name="pair_conflicts">If a file changed on both sides</string>
+    <string name="conflict_keep_both">Keep both versions</string>
+    <string name="conflict_prefer_local">Use the version on this device</string>
+    <string name="conflict_prefer_remote">Use the version in Nextcloud</string>
+    <string name="conflict_newest">Use the newer version</string>
+    <string name="conflict_ask">Let me decide later</string>
+    <string name="pair_filters">Leave out</string>
+    <string name="pair_filters_help">One pattern per line, such as *.mp4 or Drafts/. Start a line with + to include something that a later line leaves out.</string>
+    <string name="pair_default_filters">Skip temporary files</string>
+    <string name="pair_default_filters_text">Leaves out unfinished downloads, system files and the like.</string>
+    <string name="pair_enabled">Sync automatically</string>
+    <string name="pair_interval">How often</string>
+    <plurals name="every_minutes">
+        <item quantity="one">Every minute</item>
+        <item quantity="other">Every %1$d minutes</item>
+    </plurals>
+    <plurals name="every_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %1$d hours</item>
+    </plurals>
+    <string name="pair_instant">Sync new files right away</string>
+    <string name="pair_instant_text">Soon after photos and other files are added or changed on this device. Changes that Android doesn\'t report wait for the next scheduled sync.</string>
+    <string name="pair_wifi">Only on Wi-Fi</string>
+    <string name="pair_charging">Only while charging</string>
+
+    <string name="browser_title">Choose a folder</string>
+    <string name="browser_empty">There are no folders in here.</string>
+    <string name="browser_choose">Use this folder</string>
+    <string name="browser_up">Go to the parent folder</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Name</string>
+    <string name="create">Create</string>
+
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_empty">No Nextcloud account is connected yet.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_background">Background sync</string>
+    <string name="settings_notify">Notify me about problems</string>
+    <string name="settings_notify_text">When a sync fails or finds new conflicts</string>
+    <string name="settings_notify_denied">Android doesn\'t allow this app to show notifications</string>
+    <string name="settings_battery">Unrestricted background syncing</string>
+    <string name="settings_battery_on">On</string>
+    <string name="settings_battery_off">Off. Android may delay syncs and stop long ones.</string>
+    <string name="settings_battery_explanation">To save battery, Android delays background syncs and stops each one after about ten minutes. The next sync carries on with the remaining files, but a very large file may never finish.\n\nIf you exempt this app from battery optimization, long syncs can run to the end and start more punctually. This may use more battery. You can change it back at any time.</string>
+    <string name="continue_button">Continue</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Same as the device</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_version">Version %1$s</string>
+
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="more_actions">More actions</string>
+
+    <string name="default_account">Default</string>
+    <string name="set_default">Make default</string>
+    <string name="remove">Remove</string>
+    <string name="remove_account_title">Remove this account?</string>
+    <string name="remove_account_text">%1$s will be removed from this device, and its folders will stop syncing. No files are deleted.\n\nTo also withdraw the app\'s access, delete its session in the security settings of your Nextcloud.</string>
+    <string name="log_in_again">Log in again</string>
+    <string name="connection_checking">Checking…</string>
+    <string name="connection_connected">Connected</string>
+    <string name="connection_maintenance">In maintenance mode</string>
+    <string name="connection_offline">Can\'t reach the server</string>
+    <string name="connection_login_needed">Login no longer valid</string>
+    <string name="connection_error">The server reports a problem</string>
+
+    <string name="add_account">Add account</string>
+    <string name="server_address">Server address</string>
+    <string name="server_address_example">cloud.example.com</string>
+    <string name="server_unencrypted">This connection is not encrypted. Others on the network can read your password and files.</string>
+    <string name="log_in_with_browser">Log in with your browser</string>
+    <string name="use_app_password">Use an app password instead</string>
+    <string name="use_browser">Use your browser instead</string>
+    <string name="username">Username</string>
+    <string name="app_password">App password</string>
+    <string name="app_password_help">Create one in Nextcloud under Settings → Security.</string>
+    <string name="connect">Connect</string>
+    <string name="waiting_for_approval">Log in and grant access in your browser. This continues by itself afterwards.</string>
+    <string name="open_browser_again">Open the browser again</string>
+
+    <string name="error_account_missing">This account is no longer connected. Choose another one.</string>
+    <string name="error_filters">One of the settings is not valid.</string>
+    <string name="error_folder_access">This folder can\'t be used. Choose another one.</string>
+    <string name="error_login_needed">The login is no longer valid. Log in again under Accounts.</string>
+    <string name="error_no_picker">This device has no app for choosing folders.</string>
+    <string name="error_pair_missing">This folder is no longer set up.</string>
+    <string name="error_remote_folder_missing">This folder doesn\'t exist in Nextcloud. Go up to choose another one.</string>
+    <string name="error_syncing">This folder is being synced right now. Try again when it is done.</string>
+    <string name="error_address">That is not a valid server address.</string>
+    <string name="error_login_timed_out">The login was not approved in time. Please try again.</string>
+    <string name="error_maintenance">The server is in maintenance mode. Try again later.</string>
+    <string name="error_network">Can\'t reach the server. Check the address and your connection.</string>
+    <string name="error_no_browser">No browser is installed. Use an app password instead.</string>
+    <string name="error_only_unencrypted">This server was found, but only without encryption. Check the address, or continue if you trust this network.</string>
+    <string name="error_other">Something went wrong.</string>
+    <string name="error_secret_store">The password could not be stored securely on this device.</string>
+    <string name="error_server">No working Nextcloud server was found at this address.</string>
+    <string name="error_unauthorized">The server did not accept the username or app password.</string>
+</resources>

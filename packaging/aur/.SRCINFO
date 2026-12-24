@@ -1,6 +1,6 @@
 pkgbase = nextcloud-upload-tool-bin
 	pkgdesc = Fast CLI tool for uploading files to Nextcloud and generating instant share links
-	pkgver = 0.1.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/headhunter45/NextcloudUploadTool
 	arch = x86_64
@@ -9,10 +9,10 @@ pkgbase = nextcloud-upload-tool-bin
 	provides = nut
 	provides = nextcloud-upload-tool
 	conflicts = nextcloud-upload-tool
-	source_x86_64 = nextcloud-upload-tool-bin-0.1.0-x86_64.tar.gz::https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.1.0/nut-x86_64-unknown-linux-musl.tar.gz
-	sha256sums_x86_64 = 0000000000000000000000000000000000000000000000000000000000000000
-	source_aarch64 = nextcloud-upload-tool-bin-0.1.0-aarch64.tar.gz::https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.1.0/nut-aarch64-unknown-linux-musl.tar.gz
-	sha256sums_aarch64 = 0000000000000000000000000000000000000000000000000000000000000000
+	source_x86_64 = nextcloud-upload-tool-bin-0.2.1-x86_64.tar.gz::https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.2.1/nut-x86_64-unknown-linux-musl.tar.gz
+	sha256sums_x86_64 = 3313ebd8794316ca06c1effb2db56e991fdbcfba25f9fe14a25830c4fe65c655
+	source_aarch64 = nextcloud-upload-tool-bin-0.2.1-aarch64.tar.gz::https://github.com/headhunter45/NextcloudUploadTool/releases/download/v0.2.1/nut-aarch64-unknown-linux-musl.tar.gz
+	sha256sums_aarch64 = 77bf7ea5bc9fef98ecdf311e1a837ecc4743dfe57a1064161ecb9348689ed9e6
 
 pkgname = nextcloud-upload-tool-bin
 
