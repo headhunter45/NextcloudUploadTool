@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn test_cli_account_flag_parsing() {
-        let parsed = Cli::try_parse_from(&[
+        let parsed = Cli::try_parse_from([
             "nut",
             "upload",
             "--account",
@@ -842,7 +842,7 @@ mod tests {
 
     #[test]
     fn test_cli_account_subcommands_parsing() {
-        let parsed = Cli::try_parse_from(&["nut", "account", "default", "Work"]).unwrap();
+        let parsed = Cli::try_parse_from(["nut", "account", "default", "Work"]).unwrap();
         match parsed.command {
             Commands::Account(AccountCommands::Default { account }) => {
                 assert_eq!(account, "Work");
@@ -850,7 +850,7 @@ mod tests {
             _ => panic!("Expected Account Default command"),
         }
 
-        let parsed_del = Cli::try_parse_from(&["nut", "account", "delete", "bob@cloud.com"]).unwrap();
+        let parsed_del = Cli::try_parse_from(["nut", "account", "delete", "bob@cloud.com"]).unwrap();
         match parsed_del.command {
             Commands::Account(AccountCommands::Delete { account }) => {
                 assert_eq!(account, "bob@cloud.com");
@@ -858,7 +858,7 @@ mod tests {
             _ => panic!("Expected Account Delete command"),
         }
 
-        let parsed_list = Cli::try_parse_from(&["nut", "accounts", "--json"]).unwrap();
+        let parsed_list = Cli::try_parse_from(["nut", "accounts", "--json"]).unwrap();
         match parsed_list.command {
             Commands::Accounts(args) => {
                 assert!(args.json);
@@ -878,7 +878,7 @@ mod tests {
         ];
 
         for (name, expected_shell) in shells {
-            let parsed = Cli::try_parse_from(&["nut", "completions", name]).unwrap();
+            let parsed = Cli::try_parse_from(["nut", "completions", name]).unwrap();
             match parsed.command {
                 Commands::Completions { shell } => {
                     assert_eq!(shell, expected_shell);

@@ -78,6 +78,9 @@ The GUI is built with **Tauri v2** using a lightweight React frontend:
 # Run all unit and integration tests across the workspace
 cargo test --workspace
 
+# CI also fails on any Clippy warning
+cargo clippy --workspace --all-targets -- -D warnings
+
 # Run CLI tests only
 cargo test -p nut
 

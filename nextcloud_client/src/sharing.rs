@@ -5,22 +5,17 @@ use crate::client::NextcloudClient;
 use crate::error::{NextcloudError, Result};
 
 /// Nextcloud OCS Share Type enumeration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum ShareType {
     User = 0,
     Group = 1,
+    #[default]
     PublicLink = 3,
     Email = 4,
     Federated = 6,
     Circle = 7,
     Room = 10,
-}
-
-impl Default for ShareType {
-    fn default() -> Self {
-        Self::PublicLink
-    }
 }
 
 /// Request parameters for creating a new share via the Nextcloud OCS API.
@@ -139,7 +134,7 @@ impl<T> OcsEnvelope<T> {
                     .ocs
                     .meta
                     .message
-                    .unwrap_or_else(|| self.ocs.meta.status),
+                    .unwrap_or(self.ocs.meta.status),
             })
         }
     }
@@ -228,7 +223,7 @@ impl NextcloudClient {
                     .ocs
                     .meta
                     .message
-                    .unwrap_or_else(|| envelope.ocs.meta.status),
+                    .unwrap_or(envelope.ocs.meta.status),
             })
         }
     }

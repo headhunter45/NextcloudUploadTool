@@ -94,6 +94,8 @@ jobs:
       - name: Install Rust stable
         if: steps.check_cache.outputs.skip_build != 'true'
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Setup Rust cache
         if: steps.check_cache.outputs.skip_build != 'true'
@@ -128,6 +130,15 @@ jobs:
         run: |
           yarn install --immutable
           yarn build
+
+      # One platform is enough: hardly any of the code depends on it. The second run covers
+      # the features the Android app uses.
+      - name: Check for Clippy warnings
+        if: runner.os == 'Linux' && steps.check_cache.outputs.skip_build != 'true'
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p nextcloud_client -p nextcloud_sync --all-targets --no-default-features --features nextcloud_client/rustls,nextcloud_sync/rustls -- -D warnings
+          cargo clippy -p mobile_ffi --all-targets --all-features -- -D warnings
 
       - name: Run Workspace Tests
         if: steps.check_cache.outputs.skip_build != 'true'

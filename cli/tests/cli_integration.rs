@@ -129,7 +129,7 @@ async fn handle_connection(
         return Ok(());
     }
 
-    let parts: Vec<&str> = request_line.trim().split_whitespace().collect();
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return Ok(());
     }
@@ -309,25 +309,24 @@ async fn handle_connection(
     }
 
     // 4. Direct download URL: GET /index.php/s/<token>/download
-    if method == "GET" {
-        if let Some(rest) = path.strip_prefix("/index.php/s/") {
-            if let Some(token) = rest.strip_suffix("/download") {
-                let data_opt = {
-                    let st = state.lock().unwrap();
-                    st.shares
-                        .get(token)
-                        .and_then(|file_path| st.files.get(file_path).cloned())
-                };
-                if let Some(bytes) = data_opt {
-                    return write_response(
-                        &mut stream,
-                        "200 OK",
-                        "application/octet-stream",
-                        &bytes,
-                    )
-                    .await;
-                }
-            }
+    if method == "GET"
+        && let Some(rest) = path.strip_prefix("/index.php/s/")
+        && let Some(token) = rest.strip_suffix("/download")
+    {
+        let data_opt = {
+            let st = state.lock().unwrap();
+            st.shares
+                .get(token)
+                .and_then(|file_path| st.files.get(file_path).cloned())
+        };
+        if let Some(bytes) = data_opt {
+            return write_response(
+                &mut stream,
+                "200 OK",
+                "application/octet-stream",
+                &bytes,
+            )
+            .await;
         }
     }
 

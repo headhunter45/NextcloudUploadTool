@@ -77,7 +77,6 @@ This document defines the complete project roadmap and task tracking system for 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
-| [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -127,6 +126,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
+| [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Done   | Chore       |
 | [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Done   | Bug         |
 | [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Done   | Bug         |
 | [NUT-054](#nut-054) | Follow the Home Page's Redirect When Finding a Server                      | Done   | Feature     |
@@ -1361,28 +1361,28 @@ Every upload first creates its parent folders level by level with WebDAV `MKCOL`
 - NUT-029
 
 
-<a id="nut-051" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-051" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Clean Up All Clippy Warnings
 
 **ID:** NUT-051  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
-`cargo clippy --workspace --all-targets` reports warnings that predate the Android sync work, and that work may leave a few more. Once the Android epic is finished, fix every Clippy warning in the workspace so new warnings stand out. As of NUT-036 there are 12: `nextcloud_client` (manual `div_ceil` in `client.rs`, a derivable `Default` impl and two `unwrap_or_else` closures in `sharing.rs`), the `cli` binary (five needless borrows in `main.rs`), and the `cli` integration tests (`trim` before `split_whitespace` and a collapsible `if`).
+`cargo clippy --workspace --all-targets` reports warnings that predate the Android sync work, and that work may leave a few more. Once the Android tasks are finished, fix every Clippy warning in the workspace so new warnings stand out. As of NUT-036 there are 12: `nextcloud_client` (manual `div_ceil` in `client.rs`, a derivable `Default` impl and two `unwrap_or_else` closures in `sharing.rs`), the `cli` binary (five needless borrows in `main.rs`), and the `cli` integration tests (`trim` before `split_whitespace` and a collapsible `if`).
 
 **Requirements:**
 
-- [ ] `cargo clippy --workspace --all-targets` reports no warnings, including the GUI crate (`gui/src-tauri`) and code added by the Android tasks
-- [ ] Also clean with `--no-default-features --features rustls` for `nextcloud_client` and `nextcloud_sync` (the Android build)
-- [ ] Fixes do not change behaviour; any `#[allow(...)]` is narrowly scoped and has a comment explaining why
-- [ ] `cargo test --workspace` passes and the GUI still builds
-- [ ] Add a Clippy step to CI that fails on warnings (`-D warnings`) so the workspace stays clean
+- [x] `cargo clippy --workspace --all-targets` reports no warnings, including the GUI crate (`gui/src-tauri`) and code added by the Android tasks
+- [x] Also clean with `--no-default-features --features rustls` for `nextcloud_client` and `nextcloud_sync` (the Android build)
+- [x] Fixes do not change behaviour; any `#[allow(...)]` is narrowly scoped and has a comment explaining why
+- [x] `cargo test --workspace` passes and the GUI still builds
+- [x] Add a Clippy step to CI that fails on warnings (`-D warnings`) so the workspace stays clean
 
 **Dependencies:**
 
-- NUT-047
+- NUT-046
 
 
 <a id="nut-052" class="task" data-status="done" data-task-type="bug"></a>

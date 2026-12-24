@@ -473,7 +473,7 @@ impl NextcloudClient {
         Ok(uploaded.size)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
     async fn upload_chunked_with_size(
         &self,
         local_path: &Path,
@@ -498,7 +498,7 @@ impl NextcloudClient {
     }
 
     /// Chunked upload of exactly `total_size` bytes read from `reader`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
     async fn upload_chunked_from(
         &self,
         reader: &mut (dyn AsyncRead + Send + Unpin),
@@ -619,7 +619,7 @@ impl NextcloudClient {
         Ok(uploaded)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
     async fn upload_chunks(
         &self,
         reader: &mut (dyn AsyncRead + Send + Unpin),
