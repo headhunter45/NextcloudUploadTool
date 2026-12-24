@@ -124,6 +124,16 @@ impl CredentialStore {
         Self::account_store()?.save_account(server_url, username, app_password, set_as_default)
     }
 
+    /// Record the user's ID on the server for an account (see [`AccountStore::set_user_id`]).
+    pub fn set_user_id(account_id: &str, user_id: &str) -> Result<()> {
+        Self::account_store()?.set_user_id(account_id, user_id)
+    }
+
+    /// Look up and record the user's ID (see [`AccountStore::resolve_user_id`]).
+    pub async fn resolve_user_id(account_id: &str) -> Result<StoredAccount> {
+        Self::account_store()?.resolve_user_id(account_id).await
+    }
+
     /// Delete an account from both OS Keyring and local account registry.
     pub fn delete_account(query: &str) -> Result<()> {
         Self::account_store()?.delete_account(query)

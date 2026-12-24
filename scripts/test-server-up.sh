@@ -13,6 +13,7 @@ ENV_FILE="${ROOT_DIR}/.nextcloud-test.env"
 export NEXTCLOUD_TEST_PORT="${NEXTCLOUD_TEST_PORT:-8088}"
 export NEXTCLOUD_TEST_USER="${NEXTCLOUD_TEST_USER:-admin}"
 export NEXTCLOUD_TEST_PASS="${NEXTCLOUD_TEST_PASS:-AdminTestPass!2026}"
+export NEXTCLOUD_TEST_EMAIL="${NEXTCLOUD_TEST_EMAIL:-${NEXTCLOUD_TEST_USER}@example.com}"
 export NEXTCLOUD_TEST_CONTAINER="${NEXTCLOUD_TEST_CONTAINER:-nut-nextcloud-test}"
 export NEXTCLOUD_TEST_URL="http://127.0.0.1:${NEXTCLOUD_TEST_PORT}"
 
@@ -68,6 +69,7 @@ echo "==> Configuring Nextcloud test settings (disabling password expiration & b
 run_occ app:disable password_policy >/dev/null 2>&1 || true
 run_occ config:system:set auth.bruteforce.protection.enabled --value=false --type=boolean >/dev/null 2>&1 || true
 run_occ config:system:set ratelimit.protection.enabled --value=false --type=boolean >/dev/null 2>&1 || true
+run_occ user:setting "${NEXTCLOUD_TEST_USER}" settings email "${NEXTCLOUD_TEST_EMAIL}" >/dev/null
 run_occ config:app:set core shareapi_allow_links --value="yes" >/dev/null 2>&1 || true
 run_occ config:app:set files_sharing public_link_enforced_password --value="no" >/dev/null 2>&1 || true
 
@@ -99,6 +101,7 @@ cat > "${ENV_FILE}" <<EOF
 export NEXTCLOUD_TEST_URL="${NEXTCLOUD_TEST_URL}"
 export NEXTCLOUD_TEST_USER="${NEXTCLOUD_TEST_USER}"
 export NEXTCLOUD_TEST_PASS="${NEXTCLOUD_TEST_PASS}"
+export NEXTCLOUD_TEST_EMAIL="${NEXTCLOUD_TEST_EMAIL}"
 export NEXTCLOUD_TEST_APP_PASSWORD="${APP_PASSWORD}"
 export NEXTCLOUD_TEST_CONTAINER="${NEXTCLOUD_TEST_CONTAINER}"
 EOF

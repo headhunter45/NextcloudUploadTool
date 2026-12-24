@@ -120,6 +120,18 @@ impl NextcloudClient {
         Ok(envelope.into_data()?.id)
     }
 
+    /// Check that the login works, including access to the user's files, and return the
+    /// user's ID to store with the account (see [`Self::fetch_user_id`]).
+    pub async fn verify_login(&self) -> Result<String> {
+        let user_id = self.fetch_user_id().await?;
+        let mut client = self.clone();
+        if let Some(credentials) = &mut client.config.credentials {
+            credentials.user_id = Some(user_id.clone());
+        }
+        client.test_connection().await?;
+        Ok(user_id)
+    }
+
     /// Build the full WebDAV URL for a given remote file path.
     ///
     /// Nextcloud WebDAV endpoint format:

@@ -332,6 +332,12 @@ async fn handle_login(args: LoginArgs) -> Result<()> {
                 &creds.app_password,
                 args.default,
             )?;
+            match CredentialStore::resolve_user_id(&account.id).await {
+                Ok(resolved) => account = resolved,
+                Err(e) => eprintln!(
+                    "\x1b[1;33mwarning:\x1b[0m Could not look up your user ID: {e}\n    If you logged in with an email address, run 'nut login' again before uploading."
+                ),
+            }
 
             if let Some(lbl) = args.label {
                 account.label = Some(lbl);
@@ -362,9 +368,10 @@ async fn save_and_verify_account(
     let client = NextcloudClient::new(config)?;
 
     // Verify authentication and connectivity
-    client.test_connection().await?;
+    let user_id = client.verify_login().await?;
 
     let mut account = CredentialStore::save_account(server_url, username, password, is_default)?;
+    CredentialStore::set_user_id(&account.id, &user_id)?;
 
     if let Some(lbl) = label {
         account.label = Some(lbl);

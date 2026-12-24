@@ -376,14 +376,8 @@ impl Accounts {
         let credentials = AccountCredentials::new(username, app_password);
         let user_id = self
             .new_client(server_url, Some(credentials.clone()))?
-            .fetch_user_id()
+            .verify_login()
             .await?;
-        self.new_client(
-            server_url,
-            Some(credentials.clone().with_user_id(Some(user_id.clone()))),
-        )?
-        .test_connection()
-        .await?;
 
         let (accounts, server_url) = (self.clone(), server_url.to_string());
         blocking(move || {

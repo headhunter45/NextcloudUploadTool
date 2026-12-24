@@ -83,7 +83,6 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
-| [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Pending     | Bug         |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
 | [NUT-002](#nut-002) | Implement Shared Rust Backend Library                                      | Done   | Foundation  |
 | [NUT-003](#nut-003) | Implement WebDAV Upload Logic                                              | Done   | Feature     |
@@ -129,6 +128,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
 | [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Done   | Bug         |
+| [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Done   | Bug         |
 
 ---
 
@@ -1417,23 +1417,23 @@ The state database keeps two separate things per file: the server's checksum exa
 - NUT-038
 
 
-<a id="nut-053" class="task" data-status="pending" data-task-type="bug"></a>
+<a id="nut-053" class="task" data-status="done" data-task-type="bug"></a>
 
 ### Fix Email Logins in the CLI and Desktop App
 
 **ID:** NUT-053  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Bug
 
 **Description:**  
-Nextcloud lets users log in with their email address, and Login Flow v2 then returns the email as the login name. Authentication needs that login name, but WebDAV paths (`/remote.php/dav/files/<user id>/`) need the user ID, so after an email login every file request fails with 404. NUT-041 fixed this for the Android app: the library can look up the user ID (`fetch_user_id`) and keep it with the account (`set_user_id`). `nut login` and the desktop app do not use it yet.
+Nextcloud lets users log in with their email address, and Login Flow v2 then returns the email as the login name. Authentication needs that login name, but WebDAV paths (`/remote.php/dav/files/<user id>/`) need the user ID, so after an email login every file request fails with 404. NUT-041 fixed this for the Android app: the library can look up the user ID (`fetch_user_id`) and keep it with the account (`set_user_id`). `nut login` and the desktop app did not use it yet.
 
 **Requirements:**
 
-- [ ] `nut login` (browser, `--manual`, and `--username`/`--app-password`) looks up the user ID and stores it with the account
-- [ ] The desktop app's browser and manual logins do the same
-- [ ] Never lose the app password from a browser login because the lookup failed
-- [ ] Integration test: log in with an email address, then upload a file
+- [x] `nut login` (browser, `--manual`, and `--username`/`--app-password`) looks up the user ID and stores it with the account
+- [x] The desktop app's browser and manual logins do the same
+- [x] Never lose the app password from a browser login because the lookup failed
+- [x] Integration test: log in with an email address, then upload a file
 
 **Dependencies:**
 

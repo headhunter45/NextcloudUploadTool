@@ -302,6 +302,30 @@ impl AccountStore {
         self.save_accounts(&accounts)
     }
 
+    /// Look up the user's ID on the server for a saved account and store it, returning the
+    /// updated account.
+    ///
+    /// Call this after saving the account of a browser login: the server hands out its app
+    /// password only once, so it must not depend on another request succeeding.
+    pub async fn resolve_user_id(&self, account_id: &str) -> Result<StoredAccount> {
+        const ATTEMPTS: u32 = 3;
+        let client = self.create_client_for_account(account_id)?;
+        let mut attempt = 1;
+        let user_id = loop {
+            match client.fetch_user_id().await {
+                Err(NextcloudError::Http(_)) if attempt < ATTEMPTS => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                }
+                result => break result?,
+            }
+        };
+        self.set_user_id(account_id, &user_id)?;
+        self.find_account(account_id)?.ok_or_else(|| {
+            NextcloudError::Other(format!("Account '{account_id}' not found"))
+        })
+    }
+
     /// Delete an account and its secret.
     pub fn delete_account(&self, query: &str) -> Result<()> {
         let mut accounts = self.list_accounts()?;

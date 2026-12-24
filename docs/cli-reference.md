@@ -50,6 +50,8 @@ nut login https://cloud.example.com --manual
 nut login https://cloud.example.com -u ci-bot -p "xxxx-xxxx-xxxx-xxxx" --label "CI"
 ```
 
+The username can also be your email address. An app password only works with the login name it was created under.
+
 ---
 
 ## 2. `nut upload`
