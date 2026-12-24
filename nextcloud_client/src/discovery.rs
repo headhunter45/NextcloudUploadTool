@@ -42,6 +42,7 @@ pub struct DiscoveredServer {
 /// 2. `http://cloud.example.com`
 /// 3. `https://cloud.example.com/nextcloud`
 /// 4. `http://cloud.example.com/nextcloud`
+/// 5. wherever the home page redirects to, such as `https://cloud.example.com/files`
 ///
 /// A scheme in `address` is respected, so `https://` never falls back to `http://`; so is a
 /// path. Redirects are followed, and the address they lead to is the one returned.
@@ -54,7 +55,8 @@ pub async fn discover_server(address: &str, user_agent: &str) -> Result<Discover
     let mut unreachable: Vec<String> = Vec::new();
     let mut first_error = None;
     let mut answered = false;
-    for candidate in candidates(address)? {
+    let candidates = candidates(address)?;
+    for candidate in &candidates {
         // What cannot be connected to at one path cannot be at another.
         if unreachable
             .iter()
@@ -62,7 +64,7 @@ pub async fn discover_server(address: &str, user_agent: &str) -> Result<Discover
         {
             continue;
         }
-        match probe(&http, &candidate).await {
+        match probe(&http, candidate).await {
             Ok(server) => return Ok(server),
             Err(NextcloudError::Http(e)) if e.is_connect() || e.is_timeout() => {
                 unreachable.push(candidate.scheme().to_string());
@@ -71,6 +73,24 @@ pub async fn discover_server(address: &str, user_agent: &str) -> Result<Discover
             Err(_) => answered = true,
         }
     }
+
+    // A host whose home page leads to Nextcloud may have it in a folder of any name.
+    let mut tried = candidates.clone();
+    for home in candidates.iter().filter(|url| url.path() == "/") {
+        if unreachable.iter().any(|scheme| scheme == home.scheme()) {
+            continue;
+        }
+        for target in redirect_targets(&http, home).await {
+            if tried.contains(&target) {
+                continue;
+            }
+            if let Ok(server) = probe(&http, &target).await {
+                return Ok(server);
+            }
+            tried.push(target);
+        }
+    }
+
     match first_error {
         Some(e) if !answered => Err(e),
         _ => Err(NextcloudError::NotNextcloud {
@@ -100,6 +120,15 @@ fn candidates(address: &str) -> Result<Vec<Url>> {
         .flat_map(|folder| schemes.iter().map(move |s| format!("{s}://{base}{folder}")))
         .map(|url| ClientConfig::normalize_url(&url))
         .collect()
+}
+
+/// The base URLs to try for the page that `home` redirects to; none if it cannot be opened.
+async fn redirect_targets(http: &reqwest::Client, home: &Url) -> Vec<Url> {
+    match http.get(home.clone()).send().await {
+        // An error page still has the address that the redirects led to.
+        Ok(response) => candidates(response.url().as_str()).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    }
 }
 
 async fn probe(http: &reqwest::Client, base: &Url) -> Result<DiscoveredServer> {
@@ -184,6 +213,9 @@ mod tests {
                     ("200 OK".to_string(), status)
                 } else if path == "/moved/status.php" {
                     (format!("302 Found\r\nLocation: {status_path}"), "")
+                } else if path == "/" && status_path == "/files/status.php" {
+                    let login = "/files/index.php/login?redirect_url=/files/";
+                    (format!("302 Found\r\nLocation: {login}"), "")
                 } else {
                     ("200 OK".to_string(), "<html>Another site</html>")
                 };
@@ -213,6 +245,20 @@ mod tests {
         assert!(
             matches!(insisted, Err(NextcloudError::Http(_))),
             "{insisted:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn finds_the_folder_the_home_page_redirects_to() {
+        let host = server("/files/status.php").await;
+        let found = discover_server(&host, "test").await.unwrap();
+        assert_eq!(found.url.as_str(), format!("http://{host}/files/"));
+
+        // A path the user typed is respected.
+        let typed = discover_server(&format!("{host}/other"), "test").await;
+        assert!(
+            matches!(typed, Err(NextcloudError::NotNextcloud { .. })),
+            "{typed:?}"
         );
     }
 

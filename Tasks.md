@@ -129,6 +129,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
 | [NUT-052](#nut-052) | Detect Same-Second Server Changes with Checksums                           | Done   | Bug         |
 | [NUT-053](#nut-053) | Fix Email Logins in the CLI and Desktop App                                | Done   | Bug         |
+| [NUT-054](#nut-054) | Follow the Home Page's Redirect When Finding a Server                      | Done   | Feature     |
 
 ---
 
@@ -1434,6 +1435,28 @@ Nextcloud lets users log in with their email address, and Login Flow v2 then ret
 - [x] The desktop app's browser and manual logins do the same
 - [x] Never lose the app password from a browser login because the lookup failed
 - [x] Integration test: log in with an email address, then upload a file
+
+**Dependencies:**
+
+- NUT-041
+
+
+<a id="nut-054" class="task" data-status="done" data-task-type="feature"></a>
+
+### Follow the Home Page's Redirect When Finding a Server
+
+**ID:** NUT-054  
+**Status:** Done  
+**Type:** Feature
+
+**Description:**  
+Server address detection (NUT-041) tries the address itself and its `/nextcloud` folder. Hosts that keep Nextcloud in a folder with another name often redirect their home page to it, so following that redirect finds the server without guessing names.
+
+**Requirements:**
+
+- [x] When the root and `/nextcloud` are not a Nextcloud, open the home page (`https` before `http`) and check the address its HTTP redirects lead to
+- [x] Only do so when the user typed no folder, and never for a scheme that could not be reached
+- [x] Keep asking before a login over an unencrypted address the user did not type
 
 **Dependencies:**
 
