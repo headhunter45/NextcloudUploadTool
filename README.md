@@ -37,7 +37,7 @@ A fast, cross-platform CLI tool and desktop GUI application for uploading files 
 ### Prerequisites
 
 - Rust toolchain
-- Node.js 20+ and npm
+- Node.js 24+ and npm
 - macOS Xcode Command Line Tools: `xcode-select --install`
 
 ### Build the CLI

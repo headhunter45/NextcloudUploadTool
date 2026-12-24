@@ -90,7 +90,7 @@ To update, install the newer APK over the old one; accounts and folders are kept
 
 ### Prerequisites
 - **Rust toolchain** (1.75+): Install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
-- **Node.js** (v20, pinned in `.nvmrc`) and **Yarn Berry** (`corepack enable`)
+- **Node.js** (v24, pinned in `.nvmrc`) and **Yarn Berry** (`corepack enable`)
 - **Platform Development Libraries**:
   - **Linux**: `sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev pkg-config patchelf`
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
