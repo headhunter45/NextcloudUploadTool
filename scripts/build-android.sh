@@ -87,6 +87,14 @@ if command -v rustup >/dev/null; then
     fail "Rust targets are missing; run: rustup target add ${missing[*]}"
 fi
 
+# Panic messages contain source paths. Without this machine's own, everyone who builds this
+# commit with the same tools gets the same library.
+CARGO_DIR="${CARGO_HOME:-${HOME}/.cargo}"
+# The standard library's paths depend on whether its source is installed (rust-src).
+RUST_SRC="$(rustc --print sysroot)/lib/rustlib/src/rust"
+RUST_COMMIT="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${ROOT_DIR}=/src --remap-path-prefix=${CARGO_DIR}=/cargo --remap-path-prefix=${RUST_SRC}=/rustc/${RUST_COMMIT}"
+
 BUILD_ARGS=(--lib -p mobile_ffi)
 [[ "${PROFILE}" == debug ]] || BUILD_ARGS+=(--release)
 

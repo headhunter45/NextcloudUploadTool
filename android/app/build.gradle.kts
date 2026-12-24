@@ -7,11 +7,36 @@ plugins {
 
 val repoRoot: File = rootDir.parentFile
 
-// The same version as the CLI and desktop app, from the Git tags.
-val appVersion: Provider<String> = providers.exec {
-    workingDir = repoRoot
-    commandLine("bash", "scripts/compute-version.sh")
-}.standardOutput.asText.map { it.trim() }
+// The same version as the CLI and desktop app: NUT_VERSION if set, else from the Git tags.
+val appVersion: Provider<String> = providers.environmentVariable("NUT_VERSION")
+    .map { it.trim().removePrefix("v") }
+    .filter { it.isNotEmpty() }
+    .orElse(
+        providers.exec {
+            workingDir = repoRoot
+            commandLine("bash", "scripts/compute-version.sh")
+        }.standardOutput.asText.map { it.trim() },
+    )
+
+// Android only installs an update if this number is greater. 1.2.3-rc4 is 1020304, and 1.2.3
+// itself 1020399, so that it comes after its release candidates. Development builds end in 00.
+fun versionCodeOf(version: String): Int {
+    val (major, minor, patch) = version.substringBefore("-").split(".").map(String::toInt)
+    val suffix = version.substringAfter("-", "")
+    val build = when {
+        suffix.isEmpty() -> 99
+        else -> Regex("\\d+$").find(suffix)?.value?.toInt() ?: 0
+    }
+    require(minor < 100 && patch < 100 && (suffix.isEmpty() || build < 99)) {
+        "Version $version does not fit into a version code"
+    }
+    return ((major * 100 + minor) * 100 + patch) * 100 + build
+}
+
+// The release key, if there is one: see docs/releasing.md. Without it, release builds are
+// not signed, as F-Droid wants them.
+val releaseKeystore: String? = providers.environmentVariable("NUT_ANDROID_KEYSTORE").orNull
+    ?.takeIf { it.isNotEmpty() }
 
 // The ABIs the Rust library is built for; -Pnut.abis=arm64-v8a builds just one.
 val rustAbis: List<String> = providers.gradleProperty("nut.abis").map { it.split(",") }
@@ -26,11 +51,39 @@ android {
         applicationId = "me.majinnaibu.NextcloudFolderSync"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionName = appVersion.get()
+        versionCode = versionCodeOf(appVersion.get())
         // JNA brings more ABIs, on which the app would install but not start.
         ndk { abiFilters += rustAbis }
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = File(releaseKeystore)
+                storePassword = providers.environmentVariable("NUT_ANDROID_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("NUT_ANDROID_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("NUT_ANDROID_KEY_PASSWORD").get()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+            // The commit is not needed, and differs between a tag and a copy of its source.
+            vcsInfo.include = false
+        }
+    }
+
+    dependenciesInfo {
+        // A block only Google can read, which F-Droid refuses.
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildFeatures {
@@ -41,6 +94,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+composeCompiler {
+    // For reading obfuscated stack traces, and these are not obfuscated.
+    includeComposeMappingFile = false
 }
 
 dependencies {

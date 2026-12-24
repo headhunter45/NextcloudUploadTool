@@ -119,6 +119,8 @@ With a device or emulator connected, `./gradlew connectedDebugAndroidTest` also 
 
 The unit tests call the Rust library through the generated Kotlin code on your computer; no device is needed.
 
+`./gradlew assembleRelease` builds the release APK, shrunk with R8. It is not signed unless a key is given; see [Building & Releasing](releasing.md#7-android). Classes that native code finds by name need a rule in `android/app/proguard-rules.pro`, and their absence shows only when the app runs, so try the release build on a device after adding such code.
+
 ### Running GUI in Development Mode
 ```bash
 # In terminal 1: start Vite dev server

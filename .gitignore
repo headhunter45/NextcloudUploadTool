@@ -56,3 +56,5 @@ Thumbs.db
 android/.gradle/
 android/.kotlin/
 android/local.properties
+*.jks
+*.keystore

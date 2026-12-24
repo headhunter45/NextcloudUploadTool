@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
 | [NUT-001](#nut-001) | Establish Repository Structure                                             | Done   | Foundation  |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Done   | Feature     |
 | [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Done   | Feature     |
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Done   | Feature     |
+| [NUT-046](#nut-046) | Package and Release the Android App                                        | Done   | Chore       |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1217,12 +1217,12 @@ For upload-capable pairs, start a sync soon after new files appear on the device
 - NUT-044
 
 
-<a id="nut-046" class="task" data-status="pending" data-task-type="chore"></a>
+<a id="nut-046" class="task" data-status="done" data-task-type="chore"></a>
 
 ### Package and Release the Android App
 
 **ID:** NUT-046  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Chore
 
 **Description:**  
@@ -1230,11 +1230,11 @@ Produce signed release builds and prepare distribution channels.
 
 **Requirements:**
 
-- [ ] Release build configuration with R8/minification and release signing driven by CI secrets
-- [ ] Attach signed APK/AAB artifacts to tagged GitHub releases
-- [ ] Prepare F-Droid metadata (reproducible build notes, description, screenshots)
-- [ ] Prepare a Play Store listing draft, including the data safety form and the `dataSync` foreground service justification
-- [ ] Add an Android section to the docs and the website
+- [x] Release build configuration with R8/minification and release signing driven by CI secrets
+- [x] Attach signed APK/AAB artifacts to tagged GitHub releases
+- [x] Prepare F-Droid metadata (reproducible build notes, description, screenshots)
+- [x] Prepare a Play Store listing draft, including the data safety form and the `dataSync` foreground service justification
+- [x] Add an Android section to the docs and the website
 
 **Dependencies:**
 

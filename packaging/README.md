@@ -9,6 +9,8 @@ This directory contains distribution manifests for installing **Nextcloud Upload
 | [`winget/`](./winget/) | Windows Package Manager (`winget`) | Windows `x64` CLI (`.zip`) & Desktop GUI installer (`.exe`) |
 | [`chocolatey/`](./chocolatey/) | Chocolatey (`choco`) | Windows `x64` CLI (`nut.exe`) |
 | [`aur/`](./aur/) | Arch User Repository (`PKGBUILD` & `.SRCINFO`) | Arch Linux (`x86_64`, `aarch64`) CLI + shell completions |
+| [`fdroid/`](./fdroid/) | F-Droid (draft recipe) | Android app |
+| [`play-store/`](./play-store/) | Google Play (draft listing) | Android app |
 
 ## Updating Version and Checksums
 

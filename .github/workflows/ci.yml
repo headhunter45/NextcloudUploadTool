@@ -567,9 +567,104 @@ jobs:
             exit 1
           fi
 
+  build-android:
+    name: Build Android App
+    needs: [version, draft-release]
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 28.2.13676358 # as in scripts/build-android.sh and android/app/build.gradle.kts
+      NUT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # Without a release key, the release goes ahead without the Android app.
+      - name: Check for the signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE}" && -n "${KEYSTORE_PASSWORD}" && -n "${KEY_ALIAS}" ]]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+          elif [[ -z "${KEYSTORE}${KEYSTORE_PASSWORD}${KEY_ALIAS}" ]]; then
+            echo "::warning title=No Android app in this release::The Android signing secrets are not set; see docs/releasing.md."
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::error title=Android signing is only partly set up::ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS must all be set; see docs/releasing.md."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        if: steps.key.outputs.available == 'true'
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        if: steps.key.outputs.available == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Rust cache
+        if: steps.key.outputs.available == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-android
+
+      - name: Install cargo-ndk
+        if: steps.key.outputs.available == 'true'
+        run: command -v cargo-ndk || cargo install cargo-ndk --locked
+
+      - name: Setup Java
+        if: steps.key.outputs.available == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android NDK
+        if: steps.key.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          yes 2>/dev/null | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" >/dev/null || true
+          test -d "${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          # The runner presets this to another version.
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Build the signed APK and app bundle
+        if: steps.key.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          NUT_ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          NUT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NUT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Keystores made with a current keytool have one password for both.
+          NUT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f "${NUT_ANDROID_KEYSTORE}"' EXIT
+          base64 --decode <<<"${KEYSTORE_BASE64}" > "${NUT_ANDROID_KEYSTORE}"
+          # The configuration cache would write the passwords to disk.
+          (cd android && ./gradlew --no-daemon --no-configuration-cache assembleRelease bundleRelease)
+
+      - name: Verify and name the files
+        if: steps.key.outputs.available == 'true'
+        shell: bash
+        run: .github/scripts/package-android.sh android-artifacts
+
+      - name: Upload Android artifacts
+        if: steps.key.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android-artifacts/*
+          if-no-files-found: error
+
   finalize-draft:
-    name: Upload CLI Artifacts & Checksums to Draft
-    needs: [version, draft-release, build-cli, build-gui]
+    name: Upload CLI & Android Artifacts & Checksums to Draft
+    needs: [version, draft-release, build-cli, build-gui, build-android]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -579,13 +674,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download CLI artifacts
+      - name: Download CLI and Android artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Upload CLI archives to the draft release
+      - name: Upload them to the draft release
         shell: bash
         run: .github/scripts/upload-release-assets.sh "${RELEASE_ID}" artifacts/*
 

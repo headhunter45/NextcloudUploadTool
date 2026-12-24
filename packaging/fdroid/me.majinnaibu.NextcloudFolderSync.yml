@@ -1,0 +1,39 @@
+Categories:
+  - Internet
+  - System
+License: MIT
+SourceCode: https://github.com/headhunter45/NextcloudUploadTool
+IssueTracker: https://github.com/headhunter45/NextcloudUploadTool/issues
+Changelog: https://github.com/headhunter45/NextcloudUploadTool/releases
+
+AutoName: Folder Sync for Nextcloud
+
+RepoType: git
+Repo: https://github.com/headhunter45/NextcloudUploadTool.git
+Binaries: https://github.com/headhunter45/NextcloudUploadTool/releases/download/v%v/folder-sync-for-nextcloud-%v.apk
+
+Builds:
+  - versionName: @VERSION@
+    versionCode: @VERSION_CODE@
+    commit: @COMMIT@
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential pkg-config
+    gradle:
+      - yes
+    srclibs:
+      - rustup@1.28.2
+    prebuild:
+      - $$rustup$$/rustup-init.sh -y --profile minimal --default-toolchain @RUST_VERSION@
+      - $HOME/.cargo/bin/rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - $HOME/.cargo/bin/cargo install cargo-ndk --locked --version @CARGO_NDK_VERSION@
+    ndk: 28.2.13676358
+
+AllowedAPKSigningKeys: @CERTIFICATE_SHA256@
+
+AutoUpdateMode: Version v%v
+UpdateCheckMode: HTTP
+UpdateCheckData: https://github.com/headhunter45/NextcloudUploadTool/releases/latest/download/android-version.json|"versionCode":(\d+)|.|"versionName":"([^"]+)"
+CurrentVersion: @VERSION@
+CurrentVersionCode: @VERSION_CODE@

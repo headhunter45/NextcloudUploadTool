@@ -10,7 +10,7 @@ To set up the same system in another repository, give an agent the [release syst
 
 Releasing has two stages:
 
-1. **Draft.** Pushing a release tag (`vX.Y.Z`) makes CI test the tagged commit, build every CLI and GUI artifact, and put them in a **draft** GitHub release, with notes taken from `CHANGELOG.md`.
+1. **Draft.** Pushing a release tag (`vX.Y.Z`) makes CI test the tagged commit, build every CLI and GUI artifact and the [Android app](#7-android), and put them in a **draft** GitHub release, with notes taken from `CHANGELOG.md`.
 2. **Publish.** You start the **Release** workflow by hand. It checks the tag, CI, and draft, moves `main` and creates `releases/vX.Y.Z`, publishes the draft, and deploys the website.
 
 Nothing is rebuilt when publishing, so the files people download are exactly the files CI built and tested. No workflow creates commits.
@@ -100,6 +100,7 @@ The workflows rely on these GitHub settings:
 - **Pages → Source:** GitHub Actions.
 - **Rulesets on `main` and `develop`:** `release.yml` pushes `main` with the workflow token, so it must only ever need a fast-forward. Rules that block deletion, force pushes (non-fast-forward), and non-linear history are compatible. A rule that blocks direct pushes to `main` or requires pull requests is not, unless GitHub Actions can bypass it, and giving Actions a bypass lets every workflow skip every rule in that ruleset. Because `develop` requires linear history, merge pull requests with **Rebase and merge** or **Squash and merge**.
 - **Release branches (`releases/*`):** the workflow token must be able to **create** them. Don't include them in a ruleset with a branch-creation rule that only admins can bypass. To protect release branches once they exist, use a separate ruleset with only deletion and non-fast-forward rules.
+- **Secrets for the Android app:** see [Android](#7-android). Without them, releases are built without the app.
 - **Required status check (recommended):** require the `ci/gate` status on pull requests into `develop` and `main`.
 
 ---
@@ -112,3 +113,66 @@ The workflows rely on these GitHub settings:
 - **"Commit … builds as version A, not B."** The tagged commit carries another, greater release tag. Release that version, or delete the extra tag.
 - **A prerelease MSI build fails.** Windows MSI versions allow only numeric prerelease suffixes. Use a numeric suffix (e.g. `v0.3.0-1`) for prereleases, or skip MSI for them.
 - **A local build shows an unexpected version.** Run `scripts/compute-version.sh --explain` and check that the tags are fetched (`git fetch --tags`).
+
+---
+
+## 7. Android
+
+For a release tag, `ci.yml` also builds the Android app and adds three files to the draft:
+
+- `folder-sync-for-nextcloud-<version>.apk`, for installing directly and for F-Droid's comparison
+- `folder-sync-for-nextcloud-<version>.aab`, for uploading to Google Play
+- `android-version.json`, which tells F-Droid about the new version
+
+### Set up signing (once)
+
+Android accepts an update only if it is signed with the same key as the installed app. **If you lose the key or its password, nobody can update the app any more**; they would have to uninstall it and start over. Keep a backup of both outside GitHub, which never shows a secret again.
+
+1. Create the key on your computer, outside the repository. It asks for a password and your name; the name becomes part of the app's public certificate, so enter only what may be public.
+   ```bash
+   keytool -genkeypair -keystore ~/folder-sync-release.jks -storetype PKCS12 -alias folder-sync -keyalg RSA -keysize 4096 -validity 10000
+   ```
+2. Add these under **Settings → Secrets and variables → Actions → New repository secret**, or with the commands below, which ask for the passwords:
+
+   | Secret | Value |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | The keystore file, Base64-encoded |
+   | `ANDROID_KEYSTORE_PASSWORD` | Its password |
+   | `ANDROID_KEY_ALIAS` | `folder-sync` |
+   | `ANDROID_KEY_PASSWORD` | Only if the key has a password of its own |
+
+   ```bash
+   base64 < ~/folder-sync-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+   ```
+   ```bash
+   gh secret set ANDROID_KEYSTORE_PASSWORD
+   ```
+   ```bash
+   gh secret set ANDROID_KEY_ALIAS --body folder-sync
+   ```
+
+If none of the secrets are set, CI warns and builds the release without the Android app. If only some are set, the job fails.
+
+After the first release, compare the certificate fingerprint in the CI run's summary with your key's (`keytool -list -v -keystore ~/folder-sync-release.jks`). It must stay the same in every release.
+
+### Version codes
+
+Android compares a number, not the version name. `android/app/build.gradle.kts` computes it from the version: `1.2.3` is `1020399` and `1.2.3-rc4` is `1020304`, so a release replaces its own release candidates. Minor and patch numbers must stay below 100 and prerelease numbers below 99. Only the number at the end of a suffix counts, so don't start again at 1 when going from `-beta2` to `-rc1`.
+
+### Build a signed APK yourself
+
+```bash
+export NUT_ANDROID_KEYSTORE=~/folder-sync-release.jks NUT_ANDROID_KEY_ALIAS=folder-sync
+read -rs NUT_ANDROID_KEYSTORE_PASSWORD && export NUT_ANDROID_KEYSTORE_PASSWORD NUT_ANDROID_KEY_PASSWORD="$NUT_ANDROID_KEYSTORE_PASSWORD"
+(cd android && ./gradlew --no-configuration-cache assembleRelease)
+```
+
+The APK is in `android/app/build/outputs/apk/release`. Without these variables it is not signed.
+
+### Stores
+
+- **F-Droid:** [`packaging/fdroid`](../packaging/fdroid/README.md) has the build recipe and how to submit it.
+- **Google Play:** [`packaging/play-store`](../packaging/play-store/README.md) has a draft of the listing and the declarations.
+- Descriptions, icon and screenshots for both are in [`fastlane/metadata/android/en-US`](../fastlane/metadata/android/en-US).
+
+**Developer verification.** Google is starting to require that apps on certified Android devices come from a developer whose identity it has verified, also when they are not installed from Play. It began on September 30, 2026 with participating stores in four countries and is to cover all apps worldwide in 2027. To keep the APK installable, register as a developer and register the app ID `me.majinnaibu.NextcloudFolderSync` with your key; see [Google's page](https://developer.android.com/developer-verification) for the current state.

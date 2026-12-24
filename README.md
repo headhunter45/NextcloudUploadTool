@@ -25,6 +25,7 @@ A fast, cross-platform CLI tool and desktop GUI application for uploading files 
 - 💡 **[Automation & Scripting Recipes](docs/automation-recipes.md)**: Real-world examples for pipelines (`stdin`, `pv`, `mysqldump`, `curl`), `jq` parsing, and CI/CD workflows.
 - 📦 **[Installation Guide](docs/installation.md)**: Pre-built binaries, packages (`.dmg`, `.deb`, `.rpm`, `.msi`, `.AppImage`), and source compilation instructions.
 - 🖥️ **[GUI User Guide](docs/gui-guide.md)**: Walkthrough of the desktop app, drag-and-drop queue, retry mechanics, and account management.
+- 📱 **[Android App Guide](docs/android-app.md)**: Folder Sync for Nextcloud, the ad-free Android app that keeps folders in sync.
 - 👥 **[Multi-Account Guide](docs/multi-account.md)**: Managing multiple servers, switching active defaults, and CLI/GUI token sharing.
 - 🏗️ **[Architecture & Developer Guide](docs/architecture.md)**: Workspace layout, WebDAV/OCS protocol implementation, and Tauri IPC bridge.
 - 🚀 **[Building & Releasing](docs/releasing.md)**: Tag-based versioning, CI draft releases, and the manual release workflow.

@@ -1,6 +1,6 @@
 # Installation Guide
 
-**Nextcloud Upload Tool (`nut`)** is available as a standalone command-line tool and a desktop GUI application across macOS, Windows, and Linux.
+**Nextcloud Upload Tool (`nut`)** is available as a standalone command-line tool and a desktop GUI application across macOS, Windows, and Linux. For Android there is a separate app, [Folder Sync for Nextcloud](#android).
 
 ---
 
@@ -75,6 +75,14 @@ Download pre-built releases for your operating system from the [Releases](https:
 ### Windows
 - **GUI Installer (`.msi` / NSIS `.exe`)**: Download and run `Nextcloud-Upload-Tool-Setup.exe` or `Nextcloud-Upload-Tool.msi`. Follow the installer wizard.
 - **Standalone CLI**: Download `nut-x86_64-pc-windows-msvc.zip`, extract `nut.exe`, and add it to your system `%PATH%`.
+
+### Android
+**Folder Sync for Nextcloud** syncs folders on Android 8.0 and later; see the [Android App Guide](android-app.md).
+
+1. On the device, download `folder-sync-for-nextcloud-<version>.apk` from the [latest release](https://github.com/headhunter45/NextcloudUploadTool/releases/latest). If a release has no such file, it does not include the Android app.
+2. Open the file. The first time, Android asks you to allow your browser to install apps.
+
+To update, install the newer APK over the old one; accounts and folders are kept. (The `.aab` file in the release is for app stores and can't be installed directly.)
 
 ---
 
