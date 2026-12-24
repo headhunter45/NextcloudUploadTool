@@ -40,6 +40,7 @@ data class PairForm(
     val useDefaultFilters: Boolean = true,
     val enabled: Boolean = true,
     val intervalMinutes: Int = 60,
+    val instant: Boolean = false,
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
 ) : Serializable {
@@ -55,6 +56,7 @@ data class PairForm(
         useDefaultFilters = pair.useDefaultFilters,
         enabled = pair.enabled,
         intervalMinutes = pair.intervalMinutes.toInt(),
+        instant = pair.instant,
         wifiOnly = pair.wifiOnly,
         chargingOnly = pair.chargingOnly,
     )
@@ -73,6 +75,7 @@ data class PairForm(
         useDefaultFilters = useDefaultFilters,
         enabled = enabled,
         intervalMinutes = intervalMinutes.toUInt(),
+        instant = instant,
         wifiOnly = wifiOnly,
         chargingOnly = chargingOnly,
     )

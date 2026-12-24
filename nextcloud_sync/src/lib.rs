@@ -38,7 +38,7 @@ pub mod state;
 pub use error::{Result, SyncError};
 pub use executor::{
     ActionOutcome, CancelFlag, ConflictReport, EventCallback, PathMessage, RunSummary, SyncEvent,
-    SyncOptions, sync_pair,
+    SyncOptions, has_changes_to_send, sync_pair,
 };
 pub use filter::{DEFAULT_EXCLUDES, FilterAction, FilterRule, FilterSet};
 pub use history::{ConflictChoice, FailureKind, FileVersion, OpenConflict, RunFailure, SyncRun};

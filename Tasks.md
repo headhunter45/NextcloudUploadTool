@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
 | [NUT-051](#nut-051) | Clean Up All Clippy Warnings                                               | Pending     | Chore       |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Done   | Feature     |
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Done   | Feature     |
 | [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Done   | Feature     |
+| [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1195,12 +1195,12 @@ Sync folder pairs automatically in the background on a schedule, respecting batt
 - NUT-043
 
 
-<a id="nut-045" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-045" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Instant Sync on Local Changes
 
 **ID:** NUT-045  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1208,9 +1208,9 @@ For upload-capable pairs, start a sync soon after new files appear on the device
 
 **Requirements:**
 
-- [ ] Observe local changes for pairs with instant sync enabled (MediaStore `ContentObserver` / WorkManager content URI triggers)
-- [ ] Debounce bursts of changes and enqueue expedited work that respects the pair's constraints
-- [ ] Per-pair "instant sync" toggle in pair settings
+- [x] Observe local changes for pairs with instant sync enabled (`JobScheduler` content URI triggers on MediaStore; WorkManager's lose changes that start the app)
+- [x] Debounce bursts of changes and enqueue expedited work that respects the pair's constraints
+- [x] Per-pair "instant sync" toggle in pair settings
 
 **Dependencies:**
 

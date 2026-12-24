@@ -378,6 +378,65 @@ pub async fn sync_pair<R: Remote>(
     Ok(summary)
 }
 
+/// Whether the local folder has changes that a sync would send to the server, going by what
+/// the last sync recorded. This does not contact the server. Changes that already wait for
+/// the user as an open conflict do not count.
+pub async fn has_changes_to_send(
+    local: Arc<dyn LocalFs>,
+    db: &StateDb,
+    pair: &FolderPair,
+) -> Result<bool> {
+    let filters = pair.filter_set()?;
+    let local_entries = scan_local(&local, pair, &filters, true, true).await?;
+    let mut base = db.entries(&pair.id)?;
+    // Plan as if nothing had changed on the server. An unknown ETag would count as a change.
+    for entry in &mut base {
+        entry.remote_etag.get_or_insert_default();
+    }
+    let remote: Vec<RemoteItem> = base
+        .iter()
+        .map(|b| RemoteItem {
+            path: b.path.clone(),
+            kind: b.kind,
+            size: b.remote_size.unwrap_or(0),
+            mtime: None,
+            etag: b.remote_etag.clone(),
+            file_id: b.remote_file_id,
+            checksums: b.remote_checksums.clone(),
+        })
+        .collect();
+    let plan = planner::plan(pair, &local_entries, &remote, &base)?;
+
+    let versions: HashMap<&str, FileVersion> = local_entries
+        .iter()
+        .map(|l| {
+            let version = FileVersion {
+                size: l.size,
+                mtime: l.mtime,
+            };
+            (l.path.as_str(), version)
+        })
+        .collect();
+    let open: HashMap<String, OpenConflict> = db
+        .open_conflicts(&pair.id)?
+        .into_iter()
+        .map(|c| (c.path.clone(), c))
+        .collect();
+    Ok(plan.actions.iter().any(|action| {
+        let sends = matches!(
+            action,
+            Action::Upload { .. }
+                | Action::CreateRemoteFolder { .. }
+                | Action::DeleteRemote { .. }
+                | Action::Conflict { .. }
+        );
+        let known = open
+            .get(action.path())
+            .is_some_and(|c| c.local.as_ref() == versions.get(action.path()));
+        sends && !known
+    }))
+}
+
 /// The conflicts in the plan that are left to the user, with what each side looks like.
 fn open_conflicts(plan: &Plan, local: &[LocalEntry], remote: &[RemoteItem]) -> Vec<OpenConflict> {
     let deferred: Vec<_> = plan

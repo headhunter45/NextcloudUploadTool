@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.majinnaibu.nextcloudfoldersync.R
+import me.majinnaibu.nextcloudfoldersync.background.isInstant
 import me.majinnaibu.nextcloudfoldersync.data.SyncProgress
 import uniffi.mobile_ffi.SyncRun
 
@@ -60,7 +61,10 @@ fun PairDetailsScreen(
                 Text(stringResource(item.pair.mode.label))
                 Text(
                     if (item.pair.enabled) {
-                        stringResource(R.string.automatic, intervalText(item.pair.intervalMinutes.toInt()))
+                        stringResource(
+                            if (item.pair.isInstant) R.string.automatic_instant else R.string.automatic,
+                            intervalText(item.pair.intervalMinutes.toInt()),
+                        )
                     } else {
                         stringResource(R.string.folder_paused)
                     },

@@ -285,6 +285,22 @@ impl NutCore {
         .await
     }
 
+    /// Whether the device folder has changes that a sync would send to the server. This only
+    /// compares the folder with what the last sync recorded, and works offline.
+    pub async fn has_changes_to_send(
+        &self,
+        pair_id: String,
+        local_fs: Arc<dyn LocalFs>,
+    ) -> Result<bool> {
+        let db = self.db.clone();
+        run(async move {
+            let pair = db.pair(&pair_id)?.ok_or(NutError::UnknownPair(pair_id))?;
+            let local = Arc::new(ForeignFs(local_fs));
+            Ok(nextcloud_sync::has_changes_to_send(local, &db, &pair).await?)
+        })
+        .await
+    }
+
     /// The pair's last sync, and the conflicts waiting for the user.
     pub async fn pair_status(&self, pair_id: String) -> Result<PairStatus> {
         let db = self.db.clone();

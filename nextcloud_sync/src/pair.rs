@@ -90,6 +90,10 @@ pub struct FolderPair {
     #[serde(default = "default_interval")]
     pub interval_minutes: u32,
 
+    /// Also sync soon after local files change, not only every `interval_minutes`.
+    #[serde(default)]
+    pub instant: bool,
+
     /// Sync automatically only on Wi-Fi (or another unmetered network).
     #[serde(default)]
     pub wifi_only: bool,
@@ -128,6 +132,7 @@ impl FolderPair {
             use_default_filters: true,
             enabled: true,
             interval_minutes: default_interval(),
+            instant: false,
             wifi_only: false,
             charging_only: false,
         }
@@ -219,5 +224,6 @@ mod tests {
         assert!(parsed.use_default_filters, "defaults on unless turned off");
         assert!(parsed.enabled && !parsed.wifi_only && !parsed.charging_only);
         assert_eq!(parsed.interval_minutes, 60);
+        assert!(!parsed.instant);
     }
 }

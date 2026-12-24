@@ -1,6 +1,7 @@
 package me.majinnaibu.nextcloudfoldersync.background
 
 import android.app.ActivityManager
+import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -21,7 +22,7 @@ import uniffi.mobile_ffi.PairStatus
 import uniffi.mobile_ffi.SyncRun
 
 /**
- * Syncs a pair on schedule. If [MANUAL], the user has already started the sync, and this only
+ * Syncs a pair on schedule, or if [INSTANT], because its files changed. If [MANUAL], the user has already started the sync, and this only
  * keeps the app alive until it is done.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -31,11 +32,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val pairId = inputData.getString(PAIR_ID) ?: return Result.failure()
         val manual = inputData.getBoolean(MANUAL, false)
+        val instant = inputData.getBoolean(INSTANT, false)
         try {
             val core = app.core.get()
             // Deleted since; its schedule goes the next time the app is opened, at the latest.
             val pair = core.getPair(pairId) ?: return Result.success()
             val name = app.folders.name(pair.localRoot) ?: pair.remoteRoot
+            if (instant) {
+                // A sync running now may have started before the change, or be sending it.
+                app.syncs.progress.first { pairId !in it }
+                if (!core.hasChangesToSend(pairId, app.folders.open(pair.localRoot))) {
+                    return Result.success()
+                }
+            }
             val before = core.pairStatus(pairId)
 
             val synced = coroutineScope {
@@ -55,7 +64,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             // The user started it at the same time, and sees what comes of it.
-            if (!synced) return Result.success()
+            if (!synced) return if (instant) Result.retry() else Result.success()
 
             val after = core.pairStatus(pairId)
             val run = after.lastRun
@@ -72,9 +81,27 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         } catch (e: NutException) {
             Log.w(TAG, "Cannot sync $pairId", e)
-            return if (manual) Result.success() else Result.retry()
+            return if (manual || instant) Result.success() else Result.retry()
         }
     }
+
+    /** Before Android 12, urgent work runs in the foreground from the start. */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val pairId = inputData.getString(PAIR_ID).orEmpty()
+        val pair = try {
+            app.core.get().getPair(pairId)
+        } catch (_: NutException) {
+            null
+        }
+        val name = pair?.let { app.folders.name(it.localRoot) ?: it.remoteRoot }.orEmpty()
+        return foregroundInfo(pairId, notifications.progress(pairId, name, null))
+    }
+
+    private fun foregroundInfo(pairId: String, notification: Notification) = ForegroundInfo(
+        notifications.progressId(pairId),
+        notification,
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+    )
 
     private suspend fun showProgress(pairId: String, name: String, manual: Boolean) {
         // Most scheduled syncs are over before anyone needs to know.
@@ -83,19 +110,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         while (true) {
             val progress = app.syncs.progress.value[pairId]
             val notification = notifications.progress(pairId, name, progress)
-            val id = notifications.progressId(pairId)
             if (foreground) {
                 try {
-                    setForeground(
-                        ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC),
-                    )
+                    setForeground(foregroundInfo(pairId, notification))
                 } catch (e: IllegalStateException) {
                     // It goes on as ordinary work, which Android limits to ten minutes.
                     Log.i(TAG, "Not allowed to run in the foreground", e)
                     return
                 }
             } else {
-                notifications.showProgress(id, notification)
+                notifications.showProgress(notifications.progressId(pairId), notification)
             }
             delay(UPDATE_MILLIS)
         }
@@ -116,6 +140,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         const val PAIR_ID = "pair"
         const val MANUAL = "manual"
+        const val INSTANT = "instant"
         private const val TAG = "SyncWorker"
         private const val PROMOTE_AFTER_MILLIS = 5_000L
         private const val UPDATE_MILLIS = 1_000L

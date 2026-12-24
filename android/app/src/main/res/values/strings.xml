@@ -34,6 +34,7 @@
     </plurals>
 
     <string name="automatic">Automatic · %1$s</string>
+    <string name="automatic_instant">Automatic · %1$s, and soon after changes</string>
     <string name="channel_progress">Running syncs</string>
     <string name="channel_problems">Problems and conflicts</string>
     <string name="notification_syncing">Syncing %1$s</string>
@@ -131,6 +132,8 @@
         <item quantity="one">Every hour</item>
         <item quantity="other">Every %1$d hours</item>
     </plurals>
+    <string name="pair_instant">Sync new files right away</string>
+    <string name="pair_instant_text">Soon after photos and other files are added or changed on this device. Changes that Android doesn\'t report wait for the next scheduled sync.</string>
     <string name="pair_wifi">Only on Wi-Fi</string>
     <string name="pair_charging">Only while charging</string>
 

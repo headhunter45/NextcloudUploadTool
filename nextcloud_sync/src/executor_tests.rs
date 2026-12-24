@@ -1382,3 +1382,46 @@ async fn open_conflicts_wait_for_a_decision_about_the_versions_seen() {
     assert_eq!(env.read("remote").unwrap(), b"remote");
     assert_eq!(env.read("stale").unwrap(), b"newer edit");
 }
+
+#[tokio::test]
+async fn knows_whether_there_is_something_to_send() {
+    let env = Env::new(SyncMode::TwoWay).with_policy(ConflictPolicy::Defer);
+    let changed = async || {
+        has_changes_to_send(env.local.clone(), &env.db, &env.pair)
+            .await
+            .unwrap()
+    };
+    // Like an app that keeps a history, which is where open conflicts are remembered.
+    let sync = async || {
+        let summary = env.sync().await;
+        let run = crate::history::SyncRun::finished(1, 2, &summary);
+        env.db
+            .record_run(&env.pair.id, &run, Some(&summary.open_conflicts))
+            .unwrap();
+    };
+    assert!(!changed().await, "nothing there");
+    env.write("a.txt", b"a", 1_000);
+    env.write("clash.txt", b"mine", 1_000);
+    env.remote.put("/Remote/clash.txt", b"theirs", 1_100);
+    env.remote.put("/Remote/new.txt", b"new", 1_100);
+    assert!(changed().await);
+    sync().await;
+    assert!(
+        !changed().await,
+        "the open conflict and the download do not count"
+    );
+
+    env.write("clash.txt", b"mine again", 1_200);
+    assert!(changed().await, "not the version in conflict any more");
+    sync().await;
+    assert!(!changed().await);
+    env.remote.put("/Remote/new.txt", b"newer", 1_300);
+    assert!(!changed().await, "only the server changed");
+    env.write("scratch.tmp", b"x", 1_300);
+    assert!(!changed().await, "filtered out");
+    env.write("a.txt", b"edited", 1_300);
+    assert!(changed().await);
+    sync().await;
+    std::fs::remove_file(env.root().join("a.txt")).unwrap();
+    assert!(changed().await, "the deletion");
+}

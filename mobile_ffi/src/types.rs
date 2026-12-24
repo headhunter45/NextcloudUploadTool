@@ -197,6 +197,8 @@ pub struct FolderPair {
     pub enabled: bool,
     /// How long to wait between automatic syncs.
     pub interval_minutes: u32,
+    /// Also sync soon after files on the device change, not only every `interval_minutes`.
+    pub instant: bool,
     /// Sync automatically only on Wi-Fi (or another unmetered network).
     pub wifi_only: bool,
     /// Sync automatically only while charging.

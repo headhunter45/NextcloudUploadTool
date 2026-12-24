@@ -20,6 +20,7 @@ import me.majinnaibu.nextcloudfoldersync.MemoryFs
 import me.majinnaibu.nextcloudfoldersync.MemorySecrets
 import me.majinnaibu.nextcloudfoldersync.R
 import me.majinnaibu.nextcloudfoldersync.background.BackgroundWork
+import me.majinnaibu.nextcloudfoldersync.background.isInstant
 import me.majinnaibu.nextcloudfoldersync.data.DeviceFolders
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
 import me.majinnaibu.nextcloudfoldersync.data.SyncProgress
@@ -145,6 +146,7 @@ class PairViewModelsTest {
                 filters = "*.mp4",
                 chargingOnly = true,
                 intervalMinutes = 180,
+                instant = true,
             ),
         )
         editor.save()
@@ -159,6 +161,8 @@ class PairViewModelsTest {
         assertEquals(ConflictPolicy.DEFER, pair.conflictPolicy)
         assertEquals("*.mp4", pair.filters.single().pattern)
         assertEquals(180u, pair.intervalMinutes)
+        assertTrue(pair.isInstant)
+        assertFalse(pair.copy(mode = SyncMode.DOWNLOAD_ONLY).isInstant)
         assertEquals(listOf(pair), background.scheduled)
         assertTrue(pair.enabled && pair.wifiOnly && pair.chargingOnly && pair.useDefaultFilters)
 

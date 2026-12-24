@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.majinnaibu.nextcloudfoldersync.R
+import me.majinnaibu.nextcloudfoldersync.background.uploads
 import uniffi.mobile_ffi.ConflictPolicy
 import uniffi.mobile_ffi.SyncMode
 
@@ -153,6 +154,11 @@ private fun Form(viewModel: PairEditorViewModel, form: PairForm, onPickLocal: ()
             form.intervalMinutes,
             { intervalText(it) },
         ) { viewModel.change(form.copy(intervalMinutes = it)) }
+        if (form.mode.uploads) {
+            SwitchRow(R.string.pair_instant, form.instant, stringResource(R.string.pair_instant_text)) {
+                viewModel.change(form.copy(instant = it))
+            }
+        }
         SwitchRow(R.string.pair_wifi, form.wifiOnly) { viewModel.change(form.copy(wifiOnly = it)) }
         SwitchRow(R.string.pair_charging, form.chargingOnly) {
             viewModel.change(form.copy(chargingOnly = it))

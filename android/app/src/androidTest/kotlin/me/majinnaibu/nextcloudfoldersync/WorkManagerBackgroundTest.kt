@@ -9,6 +9,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import me.majinnaibu.nextcloudfoldersync.background.FileWatcher
 import me.majinnaibu.nextcloudfoldersync.background.WorkManagerBackground
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,12 +27,16 @@ import uniffi.mobile_ffi.SyncMode
 @RunWith(AndroidJUnit4::class)
 class WorkManagerBackgroundTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val watcher = FileWatcher(context)
 
     @Before
     fun setUp() = WorkManagerTestInitHelper.initializeTestWorkManager(context)
 
     @After
-    fun tearDown() = WorkManagerTestInitHelper.closeWorkDatabase()
+    fun tearDown() {
+        watcher.stop()
+        WorkManagerTestInitHelper.closeWorkDatabase()
+    }
 
     private fun pair(id: String) = FolderPair(
         id = id,
@@ -45,6 +50,7 @@ class WorkManagerBackgroundTest {
         useDefaultFilters = true,
         enabled = true,
         intervalMinutes = 15u,
+        instant = false,
         wifiOnly = true,
         chargingOnly = false,
     )
@@ -56,7 +62,7 @@ class WorkManagerBackgroundTest {
 
     @Test
     fun schedulesWhatThePairsAskFor() = runBlocking {
-        val background = WorkManagerBackground(context)
+        val background = WorkManagerBackground(context, watcher)
         background.schedule(listOf(pair("a"), pair("b"), pair("c").copy(enabled = false)))
         val a = scheduled("a")!!
         assertEquals(TimeUnit.MINUTES.toMillis(15), a.periodicityInfo!!.repeatIntervalMillis)
@@ -75,5 +81,33 @@ class WorkManagerBackgroundTest {
         assertTrue(now.constraints.requiresCharging())
         assertEquals(null, scheduled("b"))
         assertTrue(scheduled("c") != null)
+    }
+
+    private suspend fun tagged(tag: String) =
+        WorkManager.getInstance(context).getWorkInfosByTagFlow(tag).first().filter { !it.state.isFinished }
+
+    @Test
+    fun watchesForChangesOnlyWhileAPairWantsIt() = runBlocking {
+        val background = WorkManagerBackground(context, watcher)
+        val instant = pair("a").copy(instant = true)
+        background.schedule(listOf(pair("b"), instant.copy(mode = SyncMode.DOWNLOAD_ONLY)))
+        assertFalse(watcher.isWatching)
+
+        background.schedule(listOf(instant))
+        assertTrue(watcher.isWatching)
+
+        // Several changes while there is no Wi-Fi are one sync.
+        background.syncInstantly(instant)
+        background.syncInstantly(instant)
+        val waiting = tagged(WorkManagerBackground.INSTANT).single()
+        assertEquals(NetworkType.UNMETERED, waiting.constraints.requiredNetworkType)
+
+        // It follows a change of the conditions.
+        background.schedule(listOf(instant.copy(chargingOnly = true)))
+        assertTrue(tagged(WorkManagerBackground.INSTANT).single().constraints.requiresCharging())
+
+        background.schedule(listOf(instant.copy(enabled = false)))
+        assertFalse(watcher.isWatching)
+        assertEquals(0, tagged(WorkManagerBackground.INSTANT).size)
     }
 }

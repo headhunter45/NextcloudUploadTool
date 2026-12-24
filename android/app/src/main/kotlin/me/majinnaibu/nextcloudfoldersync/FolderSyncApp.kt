@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import me.majinnaibu.nextcloudfoldersync.background.FileWatcher
 import me.majinnaibu.nextcloudfoldersync.background.Notifications
 import me.majinnaibu.nextcloudfoldersync.background.WorkManagerBackground
 import me.majinnaibu.nextcloudfoldersync.data.EncryptedSecretStore
@@ -33,7 +34,9 @@ class FolderSyncApp : Application() {
 
     val notifications by lazy { Notifications(this) }
 
-    val background by lazy { WorkManagerBackground(this) }
+    val watcher by lazy { FileWatcher(this) }
+
+    val background by lazy { WorkManagerBackground(this, watcher) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

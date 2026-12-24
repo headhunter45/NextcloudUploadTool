@@ -75,6 +75,7 @@ class BindingsTest {
                     useDefaultFilters = true,
                     enabled = true,
                     intervalMinutes = 60u,
+                    instant = false,
                     wifiOnly = false,
                     chargingOnly = false,
                 ),
