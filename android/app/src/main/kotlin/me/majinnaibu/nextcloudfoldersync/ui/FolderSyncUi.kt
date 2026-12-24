@@ -42,6 +42,10 @@ private const val ADD_ACCOUNT_ROUTE = "add-account?${AddAccountViewModel.SERVER}
 private fun addAccountRoute(server: String?) =
     "add-account?${AddAccountViewModel.SERVER}=${Uri.encode(server.orEmpty())}"
 
+private const val PAIR_ROUTE = "pair?${PairEditorViewModel.ID}={${PairEditorViewModel.ID}}"
+
+private fun pairRoute(id: String?) = "pair?${PairEditorViewModel.ID}=${Uri.encode(id.orEmpty())}"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderSyncUi() {
@@ -51,17 +55,31 @@ fun FolderSyncUi() {
     // Drawing nothing for the moment this takes avoids a flash of the wrong theme.
     FolderSyncTheme(themeMode ?: return) {
         val navController = rememberNavController()
-        val route = navController.currentBackStackEntryAsState().value?.destination?.route
-        val adding = route == ADD_ACCOUNT_ROUTE
-        val current = if (adding) Tab.ACCOUNTS else Tab.entries.find { it.route == route } ?: Tab.FOLDERS
+        val entry = navController.currentBackStackEntryAsState().value
+        val route = entry?.destination?.route
+        // Screens opened from a tab have a title of their own and lead back to it.
+        val subtitle = when (route) {
+            ADD_ACCOUNT_ROUTE -> R.string.add_account
+            PAIR_ROUTE ->
+                if (entry.arguments?.getString(PairEditorViewModel.ID).isNullOrEmpty()) {
+                    R.string.add_folder
+                } else {
+                    R.string.edit_folder
+                }
+            else -> null
+        }
+        val current = when (route) {
+            ADD_ACCOUNT_ROUTE -> Tab.ACCOUNTS
+            else -> Tab.entries.find { it.route == route } ?: Tab.FOLDERS
+        }
 
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(if (adding) R.string.add_account else current.title)) },
+                    title = { Text(stringResource(subtitle ?: current.title)) },
                     navigationIcon = {
-                        if (adding) {
-                            IconButton({ navController.popBackStack(Tab.ACCOUNTS.route, inclusive = false) }) {
+                        if (subtitle != null) {
+                            IconButton({ navController.popBackStack() }) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                             }
                         }
@@ -94,7 +112,22 @@ fun FolderSyncUi() {
                 startDestination = Tab.FOLDERS.route,
                 modifier = Modifier.padding(padding),
             ) {
-                composable(Tab.FOLDERS.route) { FoldersScreen() }
+                composable(Tab.FOLDERS.route) {
+                    FoldersScreen(
+                        onEdit = { id -> navController.navigate(pairRoute(id)) { launchSingleTop = true } },
+                    )
+                }
+                composable(
+                    PAIR_ROUTE,
+                    arguments = listOf(navArgument(PairEditorViewModel.ID) { defaultValue = "" }),
+                ) {
+                    PairEditorScreen(
+                        onAddAccount = {
+                            navController.navigate(addAccountRoute(null)) { launchSingleTop = true }
+                        },
+                        onSaved = { navController.popBackStack(Tab.FOLDERS.route, inclusive = false) },
+                    )
+                }
                 composable(Tab.ACCOUNTS.route) {
                     AccountsScreen(
                         onAddAccount = { server ->
@@ -107,7 +140,7 @@ fun FolderSyncUi() {
                     arguments = listOf(navArgument(AddAccountViewModel.SERVER) { defaultValue = "" }),
                 ) {
                     AddAccountScreen(
-                        onConnected = { navController.popBackStack(Tab.ACCOUNTS.route, inclusive = false) },
+                        onConnected = { navController.popBackStack() },
                     )
                 }
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings) }

@@ -115,7 +115,7 @@ cd android
 ./gradlew installDebug -Pnut.abis=arm64-v8a
 ```
 
-With a device or emulator connected, `./gradlew connectedDebugAndroidTest` also tests password encryption with the real Android Keystore.
+With a device or emulator connected, `./gradlew connectedDebugAndroidTest` also tests password encryption with the real Android Keystore, and file access in the first folder set up in the app (skipped if there is none; the tests work in a new subfolder and delete it).
 
 The unit tests call the Rust library through the generated Kotlin code on your computer; no device is needed.
 

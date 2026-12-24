@@ -216,6 +216,8 @@ struct Server {
     files: Mutex<BTreeMap<String, Vec<u8>>>,
     /// `OC-Checksum` headers of uploads, by name, which Nextcloud stores and lists.
     checksums: Mutex<BTreeMap<String, String>>,
+    /// Folders created by the test, percent-encoded.
+    folders: Mutex<Vec<String>>,
     polls: AtomicUsize,
     /// Holds back downloads while set.
     hold: AtomicBool,
@@ -326,6 +328,9 @@ impl Server {
                 let mut xml = propfind_folder(path);
                 if path.is_empty() {
                     xml += &propfind_folder("/Phone");
+                    for folder in self.folders.lock().unwrap().iter() {
+                        xml += &propfind_folder(folder);
+                    }
                 } else {
                     for (name, data) in self.files.lock().unwrap().iter() {
                         xml += &self.propfind_file(name, data);
@@ -349,6 +354,19 @@ impl Server {
                 let headers = format!("OC-ETag: \"{}\"\r\n", etag(&body));
                 self.files.lock().unwrap().insert(name.into(), body);
                 (201, headers, Vec::new())
+            }
+            ("MKCOL", None) => {
+                // As Nextcloud answers for a folder that already exists.
+                let mut folders = self.folders.lock().unwrap();
+                let status = if folders.iter().any(|f| f == path) {
+                    405
+                } else {
+                    201
+                };
+                if status == 201 {
+                    folders.push(path.to_string());
+                }
+                (status, none(), Vec::new())
             }
             ("PROPFIND", None) => (404, none(), Vec::new()),
             _ => panic!("unexpected request: {method} {target}"),
@@ -527,6 +545,17 @@ async fn logs_in_through_the_browser_and_manages_accounts() {
     assert_eq!(root.len(), 1);
     assert_eq!(root[0].path, "/Phone");
     assert_eq!(root[0].kind, RemoteEntryKind::Folder);
+
+    for _ in 0..2 {
+        core.create_remote_folder(id.clone(), "/New folder".into())
+            .await
+            .unwrap();
+    }
+    let root = core
+        .list_remote_folder(id.clone(), "/".into())
+        .await
+        .unwrap();
+    assert!(root.iter().any(|e| e.path == "/New folder"), "{root:?}");
 
     core.set_default_account(id.clone()).await.unwrap();
     core.remove_account(id.clone()).await.unwrap();

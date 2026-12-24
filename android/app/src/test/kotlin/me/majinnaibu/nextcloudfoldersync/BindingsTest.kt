@@ -73,6 +73,9 @@ class BindingsTest {
                     conflictPolicy = ConflictPolicy.KEEP_BOTH,
                     filters = emptyList(),
                     useDefaultFilters = true,
+                    enabled = true,
+                    wifiOnly = false,
+                    chargingOnly = false,
                 ),
             )
 

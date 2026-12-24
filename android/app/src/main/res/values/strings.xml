@@ -5,6 +5,63 @@
     <string name="folders_title">Folders</string>
     <string name="folders_empty">No folders are set up to sync yet.</string>
 
+    <string name="add_folder">Add folder</string>
+    <string name="edit_folder">Edit folder</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="ok">OK</string>
+    <string name="folder_paused">Paused</string>
+    <string name="folder_account_missing">Its account was removed. Edit this folder to choose another.</string>
+    <string name="folder_access_missing">The device folder can\'t be opened. Edit this folder to choose it again.</string>
+    <string name="delete_folder_title">Stop syncing this folder?</string>
+    <string name="delete_folder_text">\"%1$s\" will no longer be synced. The files on this device and in your Nextcloud stay where they are.</string>
+    <string name="stop_syncing">Stop syncing</string>
+
+    <string name="pair_no_account">Connect a Nextcloud account first.</string>
+    <string name="pair_account">Account</string>
+    <string name="pair_local">Folder on this device</string>
+    <string name="pair_remote">Folder in Nextcloud</string>
+    <string name="pair_choose">Tap to choose</string>
+    <string name="pair_all_files">All files</string>
+    <string name="pair_mode">What to sync</string>
+    <string name="mode_two_way">Both ways</string>
+    <string name="mode_two_way_text">Changes on either side are copied to the other.</string>
+    <string name="mode_upload">Upload only</string>
+    <string name="mode_upload_text">Files on this device are copied to Nextcloud. Changes there are left alone.</string>
+    <string name="mode_download">Download only</string>
+    <string name="mode_download_text">Files in Nextcloud are copied to this device. Changes here are left alone.</string>
+    <string name="mode_upload_mirror">Make Nextcloud match this device</string>
+    <string name="mode_upload_mirror_text">Changes made in Nextcloud are undone.</string>
+    <string name="mode_download_mirror">Make this device match Nextcloud</string>
+    <string name="mode_download_mirror_text">Changes made on this device are undone.</string>
+    <string name="pair_deletes">Sync deletions</string>
+    <string name="deletes_two_way">Deleting a file on one side deletes it on the other.</string>
+    <string name="deletes_upload">Deleting a file on this device deletes it in Nextcloud.</string>
+    <string name="deletes_download">Deleting a file in Nextcloud deletes it on this device.</string>
+    <string name="deletes_upload_mirror">Files that are not on this device are deleted from Nextcloud, even ones that were there before.</string>
+    <string name="deletes_download_mirror">Files that are not in Nextcloud are deleted from this device, even ones that were there before.</string>
+    <string name="pair_conflicts">If a file changed on both sides</string>
+    <string name="conflict_keep_both">Keep both versions</string>
+    <string name="conflict_prefer_local">Use the version on this device</string>
+    <string name="conflict_prefer_remote">Use the version in Nextcloud</string>
+    <string name="conflict_newest">Use the newer version</string>
+    <string name="conflict_ask">Let me decide later</string>
+    <string name="pair_filters">Leave out</string>
+    <string name="pair_filters_help">One pattern per line, such as *.mp4 or Drafts/. Start a line with + to include something that a later line leaves out.</string>
+    <string name="pair_default_filters">Skip temporary files</string>
+    <string name="pair_default_filters_text">Leaves out unfinished downloads, system files and the like.</string>
+    <string name="pair_enabled">Sync automatically</string>
+    <string name="pair_wifi">Only on Wi-Fi</string>
+    <string name="pair_charging">Only while charging</string>
+
+    <string name="browser_title">Choose a folder</string>
+    <string name="browser_empty">There are no folders in here.</string>
+    <string name="browser_choose">Use this folder</string>
+    <string name="browser_up">Go to the parent folder</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Name</string>
+    <string name="create">Create</string>
+
     <string name="accounts_title">Accounts</string>
     <string name="accounts_empty">No Nextcloud account is connected yet.</string>
 
@@ -46,6 +103,14 @@
     <string name="waiting_for_approval">Log in and grant access in your browser. This continues by itself afterwards.</string>
     <string name="open_browser_again">Open the browser again</string>
 
+    <string name="error_account_missing">This account is no longer connected. Choose another one.</string>
+    <string name="error_filters">One of the settings is not valid.</string>
+    <string name="error_folder_access">This folder can\'t be used. Choose another one.</string>
+    <string name="error_login_needed">The login is no longer valid. Log in again under Accounts.</string>
+    <string name="error_no_picker">This device has no app for choosing folders.</string>
+    <string name="error_pair_missing">This folder is no longer set up.</string>
+    <string name="error_remote_folder_missing">This folder doesn\'t exist in Nextcloud. Go up to choose another one.</string>
+    <string name="error_syncing">This folder is being synced right now. Try again when it is done.</string>
     <string name="error_address">That is not a valid server address.</string>
     <string name="error_login_timed_out">The login was not approved in time. Please try again.</string>
     <string name="error_maintenance">The server is in maintenance mode. Try again later.</string>

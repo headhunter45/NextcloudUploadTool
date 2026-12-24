@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Pending     | Feature     |
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Pending     | Feature     |
 | [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Pending     | Feature     |
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-039](#nut-039) | Create UniFFI Mobile Bindings Crate                                        | Done   | Foundation  |
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Done   | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Done   | Feature     |
+| [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1122,12 +1122,12 @@ Let users connect one or more Nextcloud accounts from the phone using Login Flow
 - NUT-040
 
 
-<a id="nut-042" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-042" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Folder Pair Setup
 
 **ID:** NUT-042  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1135,11 +1135,11 @@ Let users map a device folder to a Nextcloud folder and configure how it syncs. 
 
 **Requirements:**
 
-- [ ] Pick a local folder with `ACTION_OPEN_DOCUMENT_TREE` and persist the URI permission
-- [ ] Implement `LocalFs` over `DocumentFile` / `DocumentsContract` (list, stat, read, write via temp + rename, delete, mkdir; best-effort mtime)
-- [ ] Remote folder browser built on remote listing, with "create folder"
-- [ ] Pair settings: sync mode, delete policy, conflict policy, filter patterns, Wi-Fi only, charging only, and enabled/disabled
-- [ ] Folder pair list screen with add, edit, and delete (deleting a pair also clears its sync state)
+- [x] Pick a local folder with `ACTION_OPEN_DOCUMENT_TREE` and persist the URI permission
+- [x] Implement `LocalFs` over `DocumentFile` / `DocumentsContract` (list, stat, read, write via temp + rename, delete, mkdir; no mtime: Android offers no way to set it in a picked folder)
+- [x] Remote folder browser built on remote listing, with "create folder"
+- [x] Pair settings: sync mode, delete policy, conflict policy, filter patterns, Wi-Fi only, charging only, and enabled/disabled
+- [x] Folder pair list screen with add, edit, and delete (deleting a pair also clears its sync state)
 
 **Dependencies:**
 

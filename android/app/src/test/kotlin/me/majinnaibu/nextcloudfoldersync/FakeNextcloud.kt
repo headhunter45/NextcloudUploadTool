@@ -3,6 +3,7 @@ package me.majinnaibu.nextcloudfoldersync
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /**
@@ -12,6 +13,9 @@ import kotlin.concurrent.thread
 class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable {
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val url = "http://127.0.0.1:${socket.localPort}"
+
+    /** The folders there are; the empty one is the root. */
+    val folders = CopyOnWriteArrayList(listOf("", "/Phone"))
 
     /** Whether the user has approved the browser login. */
     @Volatile
@@ -60,8 +64,15 @@ class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable
                 200 to """{"server":"$url","loginName":"tom","appPassword":"app-password"}""".toByteArray()
             (path.startsWith("/remote.php") || path.startsWith("/ocs")) && !authorized -> 401 to ByteArray(0)
             path.startsWith("/ocs/v2.php/cloud/user") -> 200 to USER.toByteArray()
-            method == "PROPFIND" && path.trimEnd('/') == root ->
-                207 to multistatus(folder("$root/"))
+            method == "MKCOL" -> {
+                folders += path.trimEnd('/').removePrefix(root)
+                201 to ByteArray(0)
+            }
+            method == "PROPFIND" && path.trimEnd('/').removePrefix(root) in folders - "/Phone" -> {
+                val folder = path.trimEnd('/').removePrefix(root)
+                val children = folders.filter { it != folder && it.substringBeforeLast('/') == folder }
+                207 to multistatus((listOf(folder) + children).joinToString("") { folder("$root$it/") })
+            }
             method == "PROPFIND" && path.trimEnd('/') == "$root/Phone" ->
                 207 to multistatus(folder("$root/Phone/") + file("$root/Phone/photo.jpg"))
             method == "GET" && path == "$root/Phone/photo.jpg" -> 200 to photo

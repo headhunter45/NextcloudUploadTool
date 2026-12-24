@@ -80,6 +80,19 @@ pub struct FolderPair {
     /// `filters`.
     #[serde(default = "default_true")]
     pub use_default_filters: bool,
+
+    /// Whether the app should sync this pair automatically. This and the two conditions
+    /// below are for the app's scheduler; [`sync_pair`](crate::sync_pair) ignores them.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+
+    /// Sync automatically only on Wi-Fi (or another unmetered network).
+    #[serde(default)]
+    pub wifi_only: bool,
+
+    /// Sync automatically only while the device is charging.
+    #[serde(default)]
+    pub charging_only: bool,
 }
 
 fn default_true() -> bool {
@@ -105,6 +118,9 @@ impl FolderPair {
             conflict_policy: ConflictPolicy::KeepBoth,
             filters: Vec::new(),
             use_default_filters: true,
+            enabled: true,
+            wifi_only: false,
+            charging_only: false,
         }
     }
 
@@ -192,5 +208,6 @@ mod tests {
         let parsed: FolderPair = serde_json::from_str(minimal).unwrap();
         assert!(parsed.filters.is_empty());
         assert!(parsed.use_default_filters, "defaults on unless turned off");
+        assert!(parsed.enabled && !parsed.wifi_only && !parsed.charging_only);
     }
 }

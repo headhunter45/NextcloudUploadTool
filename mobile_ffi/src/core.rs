@@ -229,6 +229,17 @@ impl NutCore {
         .await
     }
 
+    /// Creates the remote folder at `path`, whose parent must exist. Succeeds if the folder
+    /// already exists.
+    pub async fn create_remote_folder(&self, account_id: String, path: String) -> Result<()> {
+        let accounts = self.accounts.clone();
+        run(async move {
+            let client = accounts.client(account_id).await?;
+            Ok(client.create_folder(&path).await?)
+        })
+        .await
+    }
+
     // --- Folder pairs ---
 
     pub async fn list_pairs(&self) -> Result<Vec<FolderPair>> {
