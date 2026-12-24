@@ -192,9 +192,11 @@ pub struct FolderPair {
     pub filters: Vec<FilterRule>,
     /// Whether the built-in rules (temporary and partial files) apply too.
     pub use_default_filters: bool,
-    /// Whether to sync automatically. This and the two conditions below are for the app's
+    /// Whether to sync automatically. This and the settings below are for the app's
     /// scheduler; `sync_pair` ignores them.
     pub enabled: bool,
+    /// How long to wait between automatic syncs.
+    pub interval_minutes: u32,
     /// Sync automatically only on Wi-Fi (or another unmetered network).
     pub wifi_only: bool,
     /// Sync automatically only while charging.

@@ -147,6 +147,12 @@ private fun Form(viewModel: PairEditorViewModel, form: PairForm, onPickLocal: ()
     }
     SwitchRow(R.string.pair_enabled, form.enabled) { viewModel.change(form.copy(enabled = it)) }
     if (form.enabled) {
+        ChoiceRow(
+            R.string.pair_interval,
+            (INTERVALS + form.intervalMinutes).distinct().sorted(),
+            form.intervalMinutes,
+            { intervalText(it) },
+        ) { viewModel.change(form.copy(intervalMinutes = it)) }
         SwitchRow(R.string.pair_wifi, form.wifiOnly) { viewModel.change(form.copy(wifiOnly = it)) }
         SwitchRow(R.string.pair_charging, form.chargingOnly) {
             viewModel.change(form.copy(chargingOnly = it))
@@ -179,8 +185,11 @@ private fun Setting(@StringRes title: Int, value: String, onClick: () -> Unit) {
     )
 }
 
+/** In minutes. Android allows no less than a quarter of an hour. */
+private val INTERVALS = listOf(15, 30, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60)
+
 @Composable
-private fun SwitchRow(
+fun SwitchRow(
     @StringRes title: Int,
     checked: Boolean,
     description: String? = null,

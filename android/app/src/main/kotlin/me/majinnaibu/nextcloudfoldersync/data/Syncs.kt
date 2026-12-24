@@ -1,6 +1,7 @@
 package me.majinnaibu.nextcloudfoldersync.data
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import me.majinnaibu.nextcloudfoldersync.background.BackgroundWork
 import uniffi.mobile_ffi.Action
 import uniffi.mobile_ffi.ConflictChoice
 import uniffi.mobile_ffi.NutException
@@ -50,6 +52,7 @@ data class SyncProgress(
 class Syncs(
     private val core: SyncCore,
     private val folders: DeviceFolders,
+    private val background: BackgroundWork,
     private val scope: CoroutineScope,
 ) {
     private val _progress = MutableStateFlow<Map<String, SyncProgress>>(emptyMap())
@@ -65,14 +68,34 @@ class Syncs(
     private val jobs = ConcurrentHashMap<String, Job>()
     private val slots = Semaphore(MAX_RUNNING)
 
-    /** Syncs a pair, unless that is already happening. */
+    /** Syncs a pair for the user, unless that is already happening. */
     fun start(pairId: String, choices: List<ConflictChoice> = emptyList()) {
+        if (launch(pairId, choices) != null) background.keepRunning(pairId)
+    }
+
+    /**
+     * Syncs a pair and waits for the end. Returns false if it was already being synced. When
+     * the caller is cancelled, the sync is too; [stopAtOnce] says whether even the files being
+     * transferred are to be abandoned.
+     */
+    suspend fun run(pairId: String, stopAtOnce: Boolean): Boolean {
+        val job = launch(pairId, emptyList()) ?: return false
+        try {
+            job.join()
+        } catch (e: CancellationException) {
+            cancel(pairId, stopAtOnce)
+            throw e
+        }
+        return true
+    }
+
+    private fun launch(pairId: String, choices: List<ConflictChoice>): Job? {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             slots.withPermit { sync(pairId, choices) }
         }
         if (jobs.putIfAbsent(pairId, job) != null) {
             job.cancel()
-            return
+            return null
         }
         _progress.update { it + (pairId to SyncProgress()) }
         // Unlike a finally block, this also runs if the job is cancelled before it begins.
@@ -82,13 +105,23 @@ class Syncs(
             _finished.tryEmit(pairId)
         }
         job.start()
+        return job
     }
 
     /** Asks a sync to stop. Files that are being transferred are finished first. */
-    fun cancel(pairId: String) {
+    fun cancel(pairId: String) = cancel(pairId, atOnce = false)
+
+    private fun cancel(pairId: String, atOnce: Boolean) {
         val waiting = _progress.value[pairId]?.stage == SyncProgress.Stage.WAITING
         change(pairId) { it.copy(stage = SyncProgress.Stage.STOPPING) }
-        if (waiting) jobs[pairId]?.cancel() else scope.launch { core.get().cancelSync(pairId) }
+        if (waiting) {
+            jobs[pairId]?.cancel()
+        } else {
+            scope.launch {
+                val core = core.get()
+                if (atOnce) core.interruptSync(pairId) else core.cancelSync(pairId)
+            }
+        }
     }
 
     private suspend fun sync(pairId: String, choices: List<ConflictChoice>) {

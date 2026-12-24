@@ -4,6 +4,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -24,6 +25,10 @@ class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable
     /** Makes file listings wait until it is false again. */
     @Volatile
     var hold = false
+    private val waiting = AtomicInteger()
+
+    /** The file listings waiting now. */
+    val held get() = waiting.get()
 
     @Volatile
     var maintenance = false
@@ -58,7 +63,11 @@ class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable
         }
         repeat(length) { input.read() }
 
-        while (hold && method == "PROPFIND") Thread.sleep(5)
+        if (method == "PROPFIND") {
+            waiting.incrementAndGet()
+            while (hold) Thread.sleep(5)
+            waiting.decrementAndGet()
+        }
 
         val root = "/remote.php/dav/files/tom"
         val (status, body) = when {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.majinnaibu.nextcloudfoldersync.background.BackgroundWork
 import me.majinnaibu.nextcloudfoldersync.data.DeviceFolders
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
 import me.majinnaibu.nextcloudfoldersync.data.SyncProgress
@@ -36,6 +37,7 @@ class FoldersViewModel(
     private val core: SyncCore,
     private val folders: DeviceFolders,
     private val syncs: Syncs,
+    private val background: BackgroundWork,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ListState<PairItem>>(ListState.Loading)
     val state: StateFlow<ListState<PairItem>> = _state.asStateFlow()
@@ -76,6 +78,7 @@ class FoldersViewModel(
                 val core = core.get()
                 core.deletePair(id)
                 folders.releaseUnused(core)
+                background.schedule(core.listPairs())
             } catch (e: NutException) {
                 _error.value = e.toPairErrorText()
             }

@@ -30,16 +30,34 @@ class SettingsViewModel(private val settings: Settings) : ViewModel() {
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settings.setThemeMode(mode) }
     }
+
+    /** Null until it has been read. */
+    val notifyProblems: StateFlow<Boolean?> =
+        settings.notifyProblems.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setNotifyProblems(notify: Boolean) {
+        viewModelScope.launch { settings.setNotifyProblems(notify) }
+    }
+
+    /** Null until it has been read. */
+    val askedToNotify: StateFlow<Boolean?> =
+        settings.askedToNotify.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setAskedToNotify() {
+        viewModelScope.launch { settings.setAskedToNotify() }
+    }
 }
 
 val AppViewModelFactory = viewModelFactory {
-    initializer { FoldersViewModel(app().core, app().folders, app().syncs) }
+    initializer { FoldersViewModel(app().core, app().folders, app().syncs, app().background) }
     initializer {
         PairDetailsViewModel(app().core, app().folders, app().syncs, createSavedStateHandle())
     }
     initializer { ConflictsViewModel(app().core, app().syncs, createSavedStateHandle()) }
     initializer { PreviewViewModel(app().core, app().folders, app().syncs, createSavedStateHandle()) }
-    initializer { PairEditorViewModel(app().core, app().folders, createSavedStateHandle()) }
+    initializer {
+        PairEditorViewModel(app().core, app().folders, app().background, createSavedStateHandle())
+    }
     initializer { AccountsViewModel(app().core) }
     initializer { AddAccountViewModel(app().core, createSavedStateHandle()) }
     initializer { SettingsViewModel(app().settings) }

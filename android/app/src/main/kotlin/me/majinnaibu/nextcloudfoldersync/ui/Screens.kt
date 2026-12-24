@@ -55,12 +55,10 @@ private fun Centered(content: @Composable () -> Unit) {
 fun SettingsScreen(viewModel: SettingsViewModel) {
     val selected by viewModel.themeMode.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text(
-            stringResource(R.string.settings_theme),
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.titleSmall,
-        )
+        Heading(R.string.settings_background)
+        NotificationSetting(viewModel)
+        BatterySetting()
+        Heading(R.string.settings_theme)
         Column(Modifier.selectableGroup()) {
             for (mode in ThemeMode.entries) {
                 Row(
@@ -86,6 +84,14 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         )
     }
 }
+
+@Composable
+private fun Heading(@StringRes text: Int) = Text(
+    stringResource(text),
+    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    color = MaterialTheme.colorScheme.primary,
+    style = MaterialTheme.typography.titleSmall,
+)
 
 private val ThemeMode.label: Int
     @StringRes get() = when (this) {

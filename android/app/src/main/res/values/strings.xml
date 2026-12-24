@@ -33,6 +33,12 @@
         <item quantity="other">%1$d conflicts need your decision</item>
     </plurals>
 
+    <string name="automatic">Automatic · %1$s</string>
+    <string name="channel_progress">Running syncs</string>
+    <string name="channel_problems">Problems and conflicts</string>
+    <string name="notification_syncing">Syncing %1$s</string>
+    <string name="notification_failed">%1$s could not be synced</string>
+
     <string name="history">History</string>
     <string name="show_details">Show details</string>
     <string name="run_done">Synced</string>
@@ -116,6 +122,15 @@
     <string name="pair_default_filters">Skip temporary files</string>
     <string name="pair_default_filters_text">Leaves out unfinished downloads, system files and the like.</string>
     <string name="pair_enabled">Sync automatically</string>
+    <string name="pair_interval">How often</string>
+    <plurals name="every_minutes">
+        <item quantity="one">Every minute</item>
+        <item quantity="other">Every %1$d minutes</item>
+    </plurals>
+    <plurals name="every_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %1$d hours</item>
+    </plurals>
     <string name="pair_wifi">Only on Wi-Fi</string>
     <string name="pair_charging">Only while charging</string>
 
@@ -131,6 +146,15 @@
     <string name="accounts_empty">No Nextcloud account is connected yet.</string>
 
     <string name="settings_title">Settings</string>
+    <string name="settings_background">Background sync</string>
+    <string name="settings_notify">Notify me about problems</string>
+    <string name="settings_notify_text">When a sync fails or finds new conflicts</string>
+    <string name="settings_notify_denied">Android doesn\'t allow this app to show notifications</string>
+    <string name="settings_battery">Unrestricted background syncing</string>
+    <string name="settings_battery_on">On</string>
+    <string name="settings_battery_off">Off. Android may delay syncs and stop long ones.</string>
+    <string name="settings_battery_explanation">To save battery, Android delays background syncs and stops each one after about ten minutes. The next sync carries on with the remaining files, but a very large file may never finish.\n\nIf you exempt this app from battery optimization, long syncs can run to the end and start more punctually. This may use more battery. You can change it back at any time.</string>
+    <string name="continue_button">Continue</string>
     <string name="settings_theme">Theme</string>
     <string name="theme_system">Same as the device</string>
     <string name="theme_light">Light</string>

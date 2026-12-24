@@ -21,7 +21,7 @@ bindgen = ["uniffi/cli"]
 nextcloud_client = { path = "../nextcloud_client", default-features = false, features = ["rustls"] }
 nextcloud_sync = { path = "../nextcloud_sync", default-features = false, features = ["rustls"] }
 thiserror = "2.0"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 uniffi = "0.33"
 
 [dev-dependencies]

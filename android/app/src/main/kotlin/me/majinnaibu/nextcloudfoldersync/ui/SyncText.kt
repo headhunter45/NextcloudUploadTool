@@ -71,6 +71,14 @@ fun SyncRun.changes(): String? {
     }
 }
 
+/** "Every 3 hours" */
+@Composable
+fun intervalText(minutes: Int): String = if (minutes % 60 == 0) {
+    pluralStringResource(R.plurals.every_hours, minutes / 60, minutes / 60)
+} else {
+    pluralStringResource(R.plurals.every_minutes, minutes, minutes)
+}
+
 /** "5 minutes ago" */
 @Composable
 fun ago(seconds: Long): String {

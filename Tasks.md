@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Pending     | Feature     |
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
 | [NUT-047](#nut-047) | Epic: Android Folder Sync App                                              | Pending     | Epic        |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Done   | Feature     |
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Done   | Feature     |
 | [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Done   | Feature     |
+| [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1170,12 +1170,12 @@ Run a sync on demand and show users what happened, including conflicts that need
 - NUT-042
 
 
-<a id="nut-044" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-044" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Scheduled Background Sync
 
 **ID:** NUT-044  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1183,12 +1183,12 @@ Sync folder pairs automatically in the background on a schedule, respecting batt
 
 **Requirements:**
 
-- [ ] Per-pair periodic sync with WorkManager (intervals from 15 minutes up) that survives reboots and app updates
-- [ ] Apply the pair's constraints: unmetered network, charging, and battery not low
-- [ ] Promote long runs to a foreground service (`dataSync` type) with an ongoing progress notification and a cancel action
-- [ ] Retry with backoff on network errors; never run two syncs of the same pair at once
-- [ ] Notifications for failures and new conflicts (with a user setting to silence them)
-- [ ] Request battery-optimization exemption only when the user opts in, with an explanation
+- [x] Per-pair periodic sync with WorkManager (intervals from 15 minutes up) that survives reboots and app updates
+- [x] Apply the pair's constraints: unmetered network, charging, and battery not low
+- [x] Promote long runs to a foreground service (`dataSync` type) with an ongoing progress notification and a cancel action
+- [x] Retry with backoff on network errors; never run two syncs of the same pair at once
+- [x] Notifications for failures and new conflicts (with a user setting to silence them)
+- [x] Request battery-optimization exemption only when the user opts in, with an explanation
 
 **Dependencies:**
 

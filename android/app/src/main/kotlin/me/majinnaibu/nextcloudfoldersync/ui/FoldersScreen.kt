@@ -51,6 +51,8 @@ fun FoldersScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
 
+    if ((state as? ListState.Loaded)?.items.orEmpty().any { it.pair.enabled }) AskToNotify()
+
     Box(Modifier.fillMaxSize()) {
         ListContent(state, R.string.folders_empty) { items ->
             // Room to scroll the last folder out from under the button.

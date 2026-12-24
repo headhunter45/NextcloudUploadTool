@@ -58,6 +58,13 @@ fun PairDetailsScreen(
                 Text(item.title(), style = MaterialTheme.typography.headlineSmall)
                 Text("${remoteFolderName(item.pair.remoteRoot)} · ${item.pair.accountId}")
                 Text(stringResource(item.pair.mode.label))
+                Text(
+                    if (item.pair.enabled) {
+                        stringResource(R.string.automatic, intervalText(item.pair.intervalMinutes.toInt()))
+                    } else {
+                        stringResource(R.string.folder_paused)
+                    },
+                )
                 PairProblems(item)
                 progress?.let { ProgressText(it) } ?: StatusText(item.status)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

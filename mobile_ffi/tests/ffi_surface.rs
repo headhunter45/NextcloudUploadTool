@@ -700,6 +700,32 @@ async fn a_running_sync_is_exclusive_and_can_be_cancelled() {
 }
 
 #[tokio::test]
+async fn an_interrupted_sync_stops_at_once_and_is_resumed() {
+    let (app, _) = App::with_pair().await;
+    let fs = Arc::new(MemoryFs::default());
+    for name in ["a.txt", "b.txt"] {
+        app.server
+            .files
+            .lock()
+            .unwrap()
+            .insert(name.into(), name.into());
+    }
+    assert!(!app.core.interrupt_sync("p1".into()));
+    let sync = app.stuck_sync(&fs).await;
+    assert!(app.core.interrupt_sync("p1".into()));
+    // The server still holds the download back, so this does not wait for it.
+    let summary = sync.await.unwrap().unwrap();
+    assert!(summary.cancelled);
+    assert!(fs.files.lock().unwrap().is_empty());
+    let run = app.core.pair_status("p1".into()).await.unwrap().last_run;
+    assert!(run.unwrap().cancelled);
+
+    app.server.hold.store(false, Ordering::SeqCst);
+    let summary = app.sync(&fs, false, None).await.unwrap();
+    assert_eq!((summary.downloaded, summary.complete), (2, true));
+}
+
+#[tokio::test]
 async fn dropping_the_call_cancels_the_sync() {
     let (app, _) = App::with_pair().await;
     let fs = Arc::new(MemoryFs::default());

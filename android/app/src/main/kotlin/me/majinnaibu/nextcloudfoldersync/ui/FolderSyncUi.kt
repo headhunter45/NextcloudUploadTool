@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -57,9 +58,10 @@ private enum class PairPage(private val path: String, @StringRes val title: Int)
     fun of(id: String?) = "$path?$PAIR_ID=${Uri.encode(id.orEmpty())}"
 }
 
+/** Shows the pair [openPair], if there is one, and calls [onOpened]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FolderSyncUi() {
+fun FolderSyncUi(openPair: String?, onOpened: () -> Unit) {
     val settings: SettingsViewModel = viewModel(factory = AppViewModelFactory)
     val themeMode by settings.themeMode.collectAsStateWithLifecycle()
 
@@ -163,6 +165,15 @@ fun FolderSyncUi() {
                     )
                 }
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings) }
+            }
+            // After the NavHost, which has to set up the navigation first.
+            LaunchedEffect(openPair) {
+                if (openPair != null) {
+                    navController.navigate(PairPage.DETAILS.of(openPair)) {
+                        popUpTo(navController.graph.findStartDestination().id)
+                    }
+                    onOpened()
+                }
             }
         }
     }

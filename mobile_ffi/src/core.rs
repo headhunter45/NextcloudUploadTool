@@ -8,6 +8,7 @@ use nextcloud_client::{
     discover_server, initiate_login_flow, normalize_remote_path, poll_login_flow,
 };
 use nextcloud_sync::{CancelFlag, StateDb};
+use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
 use crate::error::{NutError, Result};
@@ -329,7 +330,7 @@ impl NutCore {
     ) -> Result<SyncSummary> {
         let claim = self.running.claim(&pair_id)?;
         // If the caller goes away, stop the way cancel_sync does instead of mid-transfer.
-        let _cancel = CancelOnDrop(claim.cancel.clone());
+        let _cancel = CancelOnDrop(claim.stop.cancel.clone());
         let (accounts, db, cache_dir) = (
             self.accounts.clone(),
             self.db.clone(),
@@ -346,14 +347,27 @@ impl NutCore {
                         let _ = listener.on_event(event.into());
                     })
                 }),
-                cancel: claim.cancel.clone(),
+                cancel: claim.stop.cancel.clone(),
                 staging_dir: Some(cache_dir),
                 choices: options.choices,
             };
+            let mut interrupted = false;
             let result: Result<nextcloud_sync::RunSummary> = async {
                 let client = accounts.client(pair.account_id.clone()).await?;
                 let local = Arc::new(ForeignFs(local_fs));
-                Ok(nextcloud_sync::sync_pair(&client, local, &db, &pair, &options).await?)
+                tokio::select! {
+                    result = nextcloud_sync::sync_pair(&client, local, &db, &pair, &options) => {
+                        Ok(result?)
+                    }
+                    () = claim.stop.interrupt.notified() => {
+                        interrupted = true;
+                        Ok(nextcloud_sync::RunSummary {
+                            dry_run: options.dry_run,
+                            cancelled: true,
+                            ..Default::default()
+                        })
+                    }
+                }
             }
             .await;
 
@@ -361,7 +375,9 @@ impl NutCore {
                 match &result {
                     Ok(summary) => {
                         let run = SyncRun::finished(started_at, unix_now(), summary);
-                        db.record_run(&pair.id, &run, Some(&summary.open_conflicts))?;
+                        // An interrupted run does not know the conflicts.
+                        let conflicts = (!interrupted).then_some(summary.open_conflicts.as_slice());
+                        db.record_run(&pair.id, &run, conflicts)?;
                     }
                     Err(e) => {
                         let run = SyncRun::failed(started_at, unix_now(), e.into());
@@ -380,6 +396,13 @@ impl NutCore {
     /// `sync_pair` then returns with `cancelled` set. Returns false if none is running.
     pub fn cancel_sync(&self, pair_id: String) -> bool {
         self.running.cancel(&pair_id)
+    }
+
+    /// Stops a running sync of the pair at once, abandoning the files being transferred, for
+    /// when the network may no longer be used. What it did so far is not in its result, but
+    /// the next sync notices and carries on from there. Returns false if none was running.
+    pub fn interrupt_sync(&self, pair_id: String) -> bool {
+        self.running.interrupt(&pair_id)
     }
 }
 
@@ -489,10 +512,17 @@ fn secret_error(e: NextcloudError) -> NutError {
 
 /// The pairs being synced or changed, by id.
 #[derive(Default)]
-struct Running(Mutex<HashMap<String, CancelFlag>>);
+struct Running(Mutex<HashMap<String, Stop>>);
+
+/// The ways to stop a running sync.
+#[derive(Clone)]
+struct Stop {
+    cancel: CancelFlag,
+    interrupt: Arc<Notify>,
+}
 
 impl Running {
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, CancelFlag>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Stop>> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -501,19 +531,33 @@ impl Running {
         if pairs.contains_key(pair_id) {
             return Err(NutError::SyncInProgress(pair_id.into()));
         }
-        let cancel = CancelFlag::new();
-        pairs.insert(pair_id.into(), cancel.clone());
+        let stop = Stop {
+            cancel: CancelFlag::new(),
+            interrupt: Arc::new(Notify::new()),
+        };
+        pairs.insert(pair_id.into(), stop.clone());
         Ok(Claim {
             running: self.clone(),
             pair_id: pair_id.into(),
-            cancel,
+            stop,
         })
     }
 
     fn cancel(&self, pair_id: &str) -> bool {
         match self.lock().get(pair_id) {
-            Some(flag) => {
-                flag.cancel();
+            Some(stop) => {
+                stop.cancel.cancel();
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn interrupt(&self, pair_id: &str) -> bool {
+        match self.lock().get(pair_id) {
+            Some(stop) => {
+                stop.cancel.cancel();
+                stop.interrupt.notify_one();
                 true
             }
             None => false,
@@ -525,7 +569,7 @@ impl Running {
 struct Claim {
     running: Arc<Running>,
     pair_id: String,
-    cancel: CancelFlag,
+    stop: Stop,
 }
 
 impl Drop for Claim {

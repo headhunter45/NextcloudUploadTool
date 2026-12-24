@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import me.majinnaibu.nextcloudfoldersync.R
+import me.majinnaibu.nextcloudfoldersync.background.BackgroundWork
 import me.majinnaibu.nextcloudfoldersync.data.DeviceFolders
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
 import me.majinnaibu.nextcloudfoldersync.data.formatFilters
@@ -38,6 +39,7 @@ data class PairForm(
     val filters: String = "",
     val useDefaultFilters: Boolean = true,
     val enabled: Boolean = true,
+    val intervalMinutes: Int = 60,
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
 ) : Serializable {
@@ -52,6 +54,7 @@ data class PairForm(
         filters = formatFilters(pair.filters),
         useDefaultFilters = pair.useDefaultFilters,
         enabled = pair.enabled,
+        intervalMinutes = pair.intervalMinutes.toInt(),
         wifiOnly = pair.wifiOnly,
         chargingOnly = pair.chargingOnly,
     )
@@ -69,6 +72,7 @@ data class PairForm(
         filters = parseFilters(filters),
         useDefaultFilters = useDefaultFilters,
         enabled = enabled,
+        intervalMinutes = intervalMinutes.toUInt(),
         wifiOnly = wifiOnly,
         chargingOnly = chargingOnly,
     )
@@ -78,6 +82,7 @@ data class PairForm(
 class PairEditorViewModel(
     private val core: SyncCore,
     private val folders: DeviceFolders,
+    private val background: BackgroundWork,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     /** Null until it has been loaded. */
@@ -190,6 +195,7 @@ class PairEditorViewModel(
                 val core = core.get()
                 core.savePair(form.toPair())
                 folders.releaseUnused(core)
+                background.schedule(core.listPairs())
                 _done.send(Unit)
             } catch (e: NutException) {
                 error = e.toPairErrorText()
