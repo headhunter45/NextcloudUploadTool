@@ -13,6 +13,8 @@
 //! - [`Remote`]: the server side, implemented by `NextcloudClient`.
 //! - [`StateDb`]: the SQLite database holding the pairs and what each path looked like at
 //!   the last sync.
+//! - [`SyncRun`] and [`OpenConflict`]: the history of runs, and conflicts waiting for a
+//!   decision, for apps that show them.
 //! - [`FilterSet`]: rsync-style ordered include/exclude rules with sensible defaults.
 //!
 //! Every path inside a pair is pair-relative (see [`path`]).
@@ -25,6 +27,7 @@
 pub mod error;
 pub mod executor;
 pub mod filter;
+pub mod history;
 pub mod local_fs;
 pub mod pair;
 pub mod path;
@@ -38,6 +41,7 @@ pub use executor::{
     SyncOptions, sync_pair,
 };
 pub use filter::{DEFAULT_EXCLUDES, FilterAction, FilterRule, FilterSet};
+pub use history::{ConflictChoice, FailureKind, FileVersion, OpenConflict, RunFailure, SyncRun};
 pub use local_fs::{EntryKind, LocalEntry, LocalFs, StdFs, TEMP_FILE_PREFIX};
 pub use pair::{ConflictPolicy, DeletePolicy, FolderPair, SyncMode};
 pub use planner::{

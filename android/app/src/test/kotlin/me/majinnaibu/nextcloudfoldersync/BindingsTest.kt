@@ -112,7 +112,7 @@ class MemorySecrets : SecretStore {
 }
 
 /** A flat folder in memory. */
-private class MemoryFs : LocalFs {
+class MemoryFs : LocalFs {
     val files = ConcurrentHashMap<String, ByteArray>()
 
     private fun entry(path: String) =

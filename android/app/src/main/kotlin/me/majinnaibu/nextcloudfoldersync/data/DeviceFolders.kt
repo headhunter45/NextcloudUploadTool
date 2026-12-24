@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uniffi.mobile_ffi.LocalFs
 
 /** The device folders the user has given the app access to, by URI. */
 interface DeviceFolders {
@@ -17,6 +18,9 @@ interface DeviceFolders {
 
     /** What to call the folder, or null if it is gone or the app may no longer use it. */
     suspend fun name(uri: String): String?
+
+    /** Access to the files in the folder. */
+    fun open(uri: String): LocalFs
 }
 
 class PickedFolders(private val context: Context) : DeviceFolders {
@@ -41,6 +45,8 @@ class PickedFolders(private val context: Context) : DeviceFolders {
         val root = runCatching { DocumentTreeFs(resolver, tree).stat("") }.getOrNull()
         if (root == null) null else displayName(tree)
     }
+
+    override fun open(uri: String): LocalFs = DocumentTreeFs(resolver, Uri.parse(uri))
 
     private fun displayName(tree: Uri): String {
         // On the device's own storage this is "primary:" and the path, which says more than

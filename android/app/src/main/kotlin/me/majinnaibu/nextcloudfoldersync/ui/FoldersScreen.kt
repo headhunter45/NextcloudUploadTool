@@ -33,10 +33,12 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.majinnaibu.nextcloudfoldersync.R
+import me.majinnaibu.nextcloudfoldersync.data.SyncProgress
 
 /** [onEdit] gets the id of the pair to edit, or null for a new one. */
 @Composable
 fun FoldersScreen(
+    onOpen: (id: String) -> Unit,
     onEdit: (id: String?) -> Unit,
     viewModel: FoldersViewModel = viewModel(factory = AppViewModelFactory),
 ) {
@@ -45,6 +47,7 @@ fun FoldersScreen(
         onStopOrDispose {}
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -52,9 +55,20 @@ fun FoldersScreen(
         ListContent(state, R.string.folders_empty) { items ->
             // Room to scroll the last folder out from under the button.
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                if (items.any { it.pair.enabled }) {
+                    item {
+                        TextButton(viewModel::syncAll, Modifier.padding(horizontal = 4.dp)) {
+                            Text(stringResource(R.string.sync_all))
+                        }
+                    }
+                }
                 items(items, key = { it.pair.id }) { item ->
                     PairRow(
                         item,
+                        progress[item.pair.id],
+                        onOpen = { onOpen(item.pair.id) },
+                        onSync = { viewModel.sync(item.pair.id) },
+                        onCancel = { viewModel.cancel(item.pair.id) },
                         onEdit = { onEdit(item.pair.id) },
                         onDelete = { deleting = item.pair.id },
                     )
@@ -99,14 +113,22 @@ fun FoldersScreen(
 }
 
 @Composable
-private fun PairItem.title() = localName ?: remoteFolderName(pair.remoteRoot)
+fun PairItem.title() = localName ?: remoteFolderName(pair.remoteRoot)
 
 @Composable
 fun remoteFolderName(path: String) =
     if (path == "/") stringResource(R.string.pair_all_files) else path.trim('/')
 
 @Composable
-private fun PairRow(item: PairItem, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun PairRow(
+    item: PairItem,
+    progress: SyncProgress?,
+    onOpen: () -> Unit,
+    onSync: () -> Unit,
+    onCancel: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val pair = item.pair
     var menuOpen by remember { mutableStateOf(false) }
     ListItem(
@@ -119,9 +141,8 @@ private fun PairRow(item: PairItem, onEdit: () -> Unit, onDelete: () -> Unit) {
         supportingContent = {
             Column {
                 Text("${remoteFolderName(pair.remoteRoot)} · ${pair.accountId}")
-                Text(stringResource(pair.mode.label))
-                if (!item.accountExists) Problem(R.string.folder_account_missing)
-                if (item.localName == null) Problem(R.string.folder_access_missing)
+                PairProblems(item)
+                if (progress != null) ProgressText(progress) else StatusText(item.status)
             }
         },
         trailingContent = {
@@ -129,6 +150,13 @@ private fun PairRow(item: PairItem, onEdit: () -> Unit, onDelete: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_actions))
             }
             DropdownMenu(menuOpen, { menuOpen = false }) {
+                DropdownMenuItem(
+                    { Text(stringResource(if (progress == null) R.string.sync_now else R.string.cancel_sync)) },
+                    onClick = {
+                        menuOpen = false
+                        if (progress == null) onSync() else onCancel()
+                    },
+                )
                 DropdownMenuItem(
                     { Text(stringResource(R.string.edit)) },
                     onClick = {
@@ -145,8 +173,15 @@ private fun PairRow(item: PairItem, onEdit: () -> Unit, onDelete: () -> Unit) {
                 )
             }
         },
-        modifier = Modifier.clickable(onClick = onEdit),
+        modifier = Modifier.clickable(onClick = onOpen),
     )
+}
+
+/** What the user has to repair before the pair can be synced. */
+@Composable
+fun PairProblems(item: PairItem) {
+    if (!item.accountExists) Problem(R.string.folder_account_missing)
+    if (item.localName == null) Problem(R.string.folder_access_missing)
 }
 
 @Composable

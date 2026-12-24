@@ -21,6 +21,10 @@ class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable
     @Volatile
     var approved = false
 
+    /** Makes file listings wait until it is false again. */
+    @Volatile
+    var hold = false
+
     @Volatile
     var maintenance = false
 
@@ -53,6 +57,8 @@ class FakeNextcloud(private val photo: ByteArray = ByteArray(0)) : AutoCloseable
             }
         }
         repeat(length) { input.read() }
+
+        while (hold && method == "PROPFIND") Thread.sleep(5)
 
         val root = "/remote.php/dav/files/tom"
         val (status, body) = when {

@@ -33,7 +33,12 @@ class SettingsViewModel(private val settings: Settings) : ViewModel() {
 }
 
 val AppViewModelFactory = viewModelFactory {
-    initializer { FoldersViewModel(app().core, app().folders) }
+    initializer { FoldersViewModel(app().core, app().folders, app().syncs) }
+    initializer {
+        PairDetailsViewModel(app().core, app().folders, app().syncs, createSavedStateHandle())
+    }
+    initializer { ConflictsViewModel(app().core, app().syncs, createSavedStateHandle()) }
+    initializer { PreviewViewModel(app().core, app().folders, app().syncs, createSavedStateHandle()) }
     initializer { PairEditorViewModel(app().core, app().folders, createSavedStateHandle()) }
     initializer { AccountsViewModel(app().core) }
     initializer { AddAccountViewModel(app().core, createSavedStateHandle()) }

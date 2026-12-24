@@ -55,6 +55,7 @@ use tokio::sync::mpsc;
 
 use crate::error::{Result, SyncError};
 use crate::filter::FilterSet;
+use crate::history::{ConflictChoice, FileVersion, OpenConflict};
 use crate::local_fs::{EntryKind, LocalEntry, LocalFs, to_unix_seconds};
 use crate::pair::{FolderPair, SyncMode};
 use crate::path;
@@ -99,6 +100,8 @@ pub struct SyncOptions {
     /// [`LocalFs::native_path`]). Defaults to the system temporary folder; Android apps
     /// should pass their cache directory.
     pub staging_dir: Option<PathBuf>,
+    /// The user's decisions about conflicts that an earlier run left open.
+    pub choices: Vec<ConflictChoice>,
 }
 
 impl Default for SyncOptions {
@@ -109,6 +112,7 @@ impl Default for SyncOptions {
             events: None,
             cancel: CancelFlag::new(),
             staging_dir: None,
+            choices: Vec::new(),
         }
     }
 }
@@ -121,6 +125,7 @@ impl std::fmt::Debug for SyncOptions {
             .field("events", &self.events.as_ref().map(|_| "<callback>"))
             .field("cancel", &self.cancel)
             .field("staging_dir", &self.staging_dir)
+            .field("choices", &self.choices)
             .finish()
     }
 }
@@ -204,6 +209,8 @@ pub struct RunSummary {
     /// State-only actions (paths found in sync, records forgotten).
     pub state_updates: usize,
     pub conflicts: Vec<ConflictReport>,
+    /// The conflicts that still need the user's decision.
+    pub open_conflicts: Vec<OpenConflict>,
     /// Actions skipped because something changed after planning.
     pub skipped: Vec<PathMessage>,
     pub errors: Vec<PathMessage>,
@@ -288,7 +295,7 @@ pub async fn sync_pair<R: Remote>(
         scan_local(&local, pair, &filters, !base.is_empty(), options.dry_run).await?;
     let remote_entries = scan_remote(remote, pair, !base.is_empty(), options.dry_run).await?;
 
-    let (plan, local_entries, remote_entries, base, hashes) = {
+    let (mut plan, local_entries, remote_entries, base, hashes) = {
         let (fs, pair) = (local.clone(), pair.clone());
         blocking(move || {
             // Local files are hashed only when the planner needs a hash to decide.
@@ -311,6 +318,9 @@ pub async fn sync_pair<R: Remote>(
         })
         .await?
     };
+    let mut open_conflicts = open_conflicts(&plan, &local_entries, &remote_entries);
+    apply_choices(&mut plan, &open_conflicts, &options.choices);
+
     let events = options.events.clone();
     emit(
         &events,
@@ -349,6 +359,13 @@ pub async fn sync_pair<R: Remote>(
         };
         exec.run(&plan, options, &mut summary).await;
     }
+    open_conflicts.retain(|open| {
+        !summary
+            .conflicts
+            .iter()
+            .any(|c| c.path == open.path && c.outcome == ActionOutcome::Done)
+    });
+    summary.open_conflicts = open_conflicts;
     summary.plan = plan;
     emit(
         &events,
@@ -359,6 +376,56 @@ pub async fn sync_pair<R: Remote>(
         },
     );
     Ok(summary)
+}
+
+/// The conflicts in the plan that are left to the user, with what each side looks like.
+fn open_conflicts(plan: &Plan, local: &[LocalEntry], remote: &[RemoteItem]) -> Vec<OpenConflict> {
+    let deferred: Vec<_> = plan
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Conflict {
+                path,
+                kind,
+                resolution: Resolution::Defer,
+            } => Some((path, *kind)),
+            _ => None,
+        })
+        .collect();
+    if deferred.is_empty() {
+        return Vec::new();
+    }
+    let local: HashMap<&str, &LocalEntry> = local.iter().map(|l| (l.path.as_str(), l)).collect();
+    let remote: HashMap<&str, &RemoteItem> = remote.iter().map(|r| (r.path.as_str(), r)).collect();
+    deferred
+        .into_iter()
+        .map(|(path, kind)| OpenConflict {
+            path: path.clone(),
+            kind,
+            local: local.get(path.as_str()).map(|l| FileVersion {
+                size: l.size,
+                mtime: l.mtime,
+            }),
+            remote: remote.get(path.as_str()).map(|r| FileVersion {
+                size: r.size,
+                mtime: r.mtime,
+            }),
+        })
+        .collect()
+}
+
+/// Settles the open conflicts the user has decided about, unless a side changed since.
+fn apply_choices(plan: &mut Plan, open: &[OpenConflict], choices: &[ConflictChoice]) {
+    for action in &mut plan.actions {
+        if let Action::Conflict {
+            path, resolution, ..
+        } = action
+            && let Some(choice) = choices.iter().find(|c| c.conflict.path == *path)
+            && open.contains(&choice.conflict)
+        {
+            *resolution = choice.resolution;
+        }
+    }
 }
 
 fn emit(events: &Option<EventCallback>, event: SyncEvent) {

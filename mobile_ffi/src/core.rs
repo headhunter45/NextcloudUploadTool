@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nextcloud_client::{
     AccountCredentials, AccountStore, ClientConfig, NextcloudClient, NextcloudError,
@@ -276,6 +276,7 @@ impl NutCore {
             {
                 // Before saving, so a crash in between cannot leave old state with new folders.
                 db.forget(&pair.id, "")?;
+                db.clear_open_conflicts(&pair.id)?;
             }
             db.save_pair(&pair)?;
             Ok(pair)
@@ -283,7 +284,25 @@ impl NutCore {
         .await
     }
 
-    /// Deletes the pair and its sync state. The files on both sides stay.
+    /// The pair's last sync, and the conflicts waiting for the user.
+    pub async fn pair_status(&self, pair_id: String) -> Result<PairStatus> {
+        let db = self.db.clone();
+        blocking(move || {
+            Ok(PairStatus {
+                last_run: db.runs(&pair_id, 1)?.pop(),
+                open_conflicts: db.open_conflicts(&pair_id)?,
+            })
+        })
+        .await
+    }
+
+    /// The pair's past syncs, latest first. Only the last 100 are kept.
+    pub async fn list_runs(&self, pair_id: String, limit: u32) -> Result<Vec<SyncRun>> {
+        let db = self.db.clone();
+        blocking(move || Ok(db.runs(&pair_id, limit)?)).await
+    }
+
+    /// Deletes the pair, its sync state and its history. The files on both sides stay.
     pub async fn delete_pair(&self, pair_id: String) -> Result<()> {
         let (db, running) = (self.db.clone(), self.running.clone());
         blocking(move || {
@@ -298,7 +317,8 @@ impl NutCore {
     /// Syncs a pair once. `local_fs` gives access to the pair's `local_root`.
     ///
     /// Problems with single files are reported in the summary; an exception means the sync
-    /// could not run. Throws `SyncInProgress` if the pair is already being synced.
+    /// could not run. Either way, unless it was a dry run, `pair_status` and `list_runs` show
+    /// the result. Throws `SyncInProgress` if the pair is already being synced.
     #[uniffi::method(default(listener = None))]
     pub async fn sync_pair(
         &self,
@@ -317,7 +337,7 @@ impl NutCore {
         );
         run_detached(async move {
             let pair = db.pair(&pair_id)?.ok_or(NutError::UnknownPair(pair_id))?;
-            let client = accounts.client(pair.account_id.clone()).await?;
+            let started_at = unix_now();
             let options = nextcloud_sync::SyncOptions {
                 dry_run: options.dry_run,
                 concurrency: options.concurrency.max(1) as usize,
@@ -328,11 +348,30 @@ impl NutCore {
                 }),
                 cancel: claim.cancel.clone(),
                 staging_dir: Some(cache_dir),
+                choices: options.choices,
             };
-            let local = Arc::new(ForeignFs(local_fs));
-            let summary = nextcloud_sync::sync_pair(&client, local, &db, &pair, &options).await?;
+            let result: Result<nextcloud_sync::RunSummary> = async {
+                let client = accounts.client(pair.account_id.clone()).await?;
+                let local = Arc::new(ForeignFs(local_fs));
+                Ok(nextcloud_sync::sync_pair(&client, local, &db, &pair, &options).await?)
+            }
+            .await;
+
+            if !options.dry_run {
+                match &result {
+                    Ok(summary) => {
+                        let run = SyncRun::finished(started_at, unix_now(), summary);
+                        db.record_run(&pair.id, &run, Some(&summary.open_conflicts))?;
+                    }
+                    Err(e) => {
+                        let run = SyncRun::failed(started_at, unix_now(), e.into());
+                        // The error itself matters more than failing to remember it.
+                        let _ = db.record_run(&pair.id, &run, None);
+                    }
+                }
+            }
             drop(claim);
-            Ok(summary.into())
+            Ok(result?.into())
         })
         .await
     }
@@ -424,6 +463,12 @@ impl Accounts {
         })
         .await
     }
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 fn require_account(store: &AccountStore, id: &str) -> Result<()> {

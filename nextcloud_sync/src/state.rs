@@ -46,6 +46,22 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE sync_entries ADD COLUMN remote_checksums TEXT;
     ALTER TABLE sync_entries ADD COLUMN local_sha1 TEXT;
     "#,
+    // Version 3: the history of runs, and conflicts waiting for the user (NUT-043).
+    r#"
+    CREATE TABLE sync_runs (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        pair_id TEXT NOT NULL REFERENCES folder_pairs(id) ON DELETE CASCADE,
+        run     TEXT NOT NULL           -- SyncRun as JSON
+    );
+    CREATE INDEX sync_runs_by_pair ON sync_runs (pair_id, id);
+
+    CREATE TABLE open_conflicts (
+        pair_id  TEXT NOT NULL REFERENCES folder_pairs(id) ON DELETE CASCADE,
+        path     TEXT NOT NULL,         -- pair-relative
+        conflict TEXT NOT NULL,         -- OpenConflict as JSON
+        PRIMARY KEY (pair_id, path)
+    ) WITHOUT ROWID;
+    "#,
 ];
 
 /// The newest schema version this code understands.
@@ -145,7 +161,7 @@ impl StateDb {
     /// The connection, for one call. A panic while holding the lock cannot leave the
     /// connection in a bad state (SQLite rolls back unfinished transactions), so a poisoned
     /// lock is simply taken over.
-    fn conn(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {
         self.conn
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

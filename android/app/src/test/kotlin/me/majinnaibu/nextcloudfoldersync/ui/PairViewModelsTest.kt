@@ -1,10 +1,13 @@
 package me.majinnaibu.nextcloudfoldersync.ui
 
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -12,10 +15,13 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.majinnaibu.nextcloudfoldersync.FakeNextcloud
+import me.majinnaibu.nextcloudfoldersync.MemoryFs
 import me.majinnaibu.nextcloudfoldersync.MemorySecrets
 import me.majinnaibu.nextcloudfoldersync.R
 import me.majinnaibu.nextcloudfoldersync.data.DeviceFolders
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
+import me.majinnaibu.nextcloudfoldersync.data.SyncProgress
+import me.majinnaibu.nextcloudfoldersync.data.Syncs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,8 +31,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import uniffi.mobile_ffi.Action
+import uniffi.mobile_ffi.ConflictKind
 import uniffi.mobile_ffi.ConflictPolicy
 import uniffi.mobile_ffi.DeletePolicy
+import uniffi.mobile_ffi.FailureKind
+import uniffi.mobile_ffi.Resolution
 import uniffi.mobile_ffi.SyncMode
 
 /** The view models on top of the real Rust library, a fake server and fake device folders. */
@@ -36,9 +46,12 @@ class PairViewModelsTest {
     val temp = TemporaryFolder()
 
     private val main = newSingleThreadContext("main")
-    private val server = FakeNextcloud()
+    private val server = FakeNextcloud("theirs".toByteArray())
     private val core by lazy { SyncCore(temp.newFolder(), temp.newFolder(), "Test", MemorySecrets()) }
     private val folders = FakeFolders()
+    private val syncs by lazy {
+        Syncs(core, folders, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
 
     private class FakeFolders : DeviceFolders {
         val kept = mutableSetOf<String>()
@@ -50,6 +63,10 @@ class PairViewModelsTest {
         override fun releaseAllExcept(used: Set<String>) {
             kept.retainAll(used)
         }
+
+        val files = MemoryFs()
+
+        override fun open(uri: String) = files
 
         override suspend fun name(uri: String) = if (uri in kept) "Name of $uri" else null
     }
@@ -125,7 +142,7 @@ class PairViewModelsTest {
         assertEquals("*.mp4", pair.filters.single().pattern)
         assertTrue(pair.enabled && pair.wifiOnly && pair.chargingOnly && pair.useDefaultFilters)
 
-        val again = editor(SavedStateHandle(mapOf(PairEditorViewModel.ID to pair.id)))
+        val again = editor(SavedStateHandle(mapOf(PAIR_ID to pair.id)))
         assertEquals(editor.form, again.form)
         again.change(again.form!!.copy(enabled = false))
         again.save()
@@ -200,19 +217,123 @@ class PairViewModelsTest {
         folders.kept -= "content://b" // as if its SD card was removed
         core.get().removeAccount(account)
 
-        val list = FoldersViewModel(core, folders)
+        val list = FoldersViewModel(core, folders, syncs)
         list.refresh()
         val items = (list.state.first { it is ListState.Loaded } as ListState.Loaded).items
         assertEquals(listOf("/Documents", "/Phone"), items.map { it.pair.remoteRoot })
         assertEquals(listOf(null, "Name of content://a"), items.map { it.localName })
         assertFalse(items.any { it.accountExists })
 
-        val orphan = editor(SavedStateHandle(mapOf(PairEditorViewModel.ID to phone)))
+        val orphan = editor(SavedStateHandle(mapOf(PAIR_ID to phone)))
         waitUntil { orphan.error != null }
         assertEquals(R.string.error_account_missing, orphan.error!!.message)
 
         list.delete(phone)
         list.state.first { it is ListState.Loaded && it.items.size == 1 }
         assertEquals(emptySet<String>(), folders.kept)
+    }
+
+    private suspend fun details(id: String) =
+        PairDetailsViewModel(core, folders, syncs, SavedStateHandle(mapOf(PAIR_ID to id)))
+            .also { it.refresh() }
+
+    private suspend fun PairDetailsViewModel.await(runs: Int) =
+        details.first { it != null && it.runs.size == runs }!!
+
+    @Test
+    fun previewsAndSyncsAPair() = onMain {
+        addAccount()
+        val id = addPair("content://a", "/Phone")
+        val preview = PreviewViewModel(core, folders, syncs, SavedStateHandle(mapOf(PAIR_ID to id)))
+        val planned = (preview.state.first { it is ListState.Loaded } as ListState.Loaded).items
+        assertEquals(listOf(Action.Download("photo.jpg", 6uL)), planned)
+        assertTrue(folders.files.files.isEmpty())
+
+        val details = details(id)
+        assertNull(details.await(runs = 0).item.status.lastRun)
+        val seen = mutableListOf<SyncProgress>()
+        val watcher = CoroutineScope(Dispatchers.Unconfined).launch {
+            details.progress.collect { if (it != null) seen += it }
+        }
+        preview.sync()
+        preview.sync() // a second tap does nothing
+        val run = details.await(runs = 1).runs.single()
+        watcher.cancel()
+        assertEquals("theirs", folders.files.files["photo.jpg"]!!.decodeToString())
+        assertEquals(1uL to 6uL, run.downloaded to run.downloadBytes)
+        assertFalse(run.hasProblem)
+        assertTrue("shown while running", seen.isNotEmpty())
+        assertTrue(syncs.progress.value.isEmpty())
+    }
+
+    @Test
+    fun resolvesConflicts() = onMain {
+        addAccount()
+        val editor = editor()
+        editor.chooseLocalFolder("content://a")
+        editor.chooseRemoteFolder("/Phone")
+        editor.change(editor.form!!.copy(conflictPolicy = ConflictPolicy.DEFER))
+        editor.save()
+        editor.done.first()
+        folders.files.files["photo.jpg"] = "my own".toByteArray()
+
+        val id = editor.form!!.id
+        val details = details(id)
+        details.sync()
+        assertEquals(1uL, details.await(runs = 1).runs[0].conflictsOpen)
+
+        val conflicts = ConflictsViewModel(core, syncs, SavedStateHandle(mapOf(PAIR_ID to id)))
+        conflicts.refresh()
+        val conflict = (conflicts.state.first { it is ListState.Loaded } as ListState.Loaded).items.single()
+        assertEquals("photo.jpg" to ConflictKind.BOTH_CREATED, conflict.path to conflict.kind)
+        assertTrue(Resolution.KEEP_BOTH in conflict.kind.resolutions)
+        conflicts.choose(conflict, Resolution.USE_REMOTE)
+        conflicts.apply()
+
+        val after = details.await(runs = 2)
+        assertEquals(1uL, after.runs[0].conflictsResolved)
+        assertTrue(after.item.status.openConflicts.isEmpty())
+        assertEquals("theirs", folders.files.files["photo.jpg"]!!.decodeToString())
+        conflicts.state.first { it is ListState.Loaded && it.items.isEmpty() }
+        assertTrue(conflicts.choices.value.isEmpty())
+    }
+
+    @Test
+    fun syncsAllButPausedPairsAndShowsFailures() = onMain {
+        addAccount()
+        val phone = addPair("content://a", "/Phone")
+        val paused = editor(SavedStateHandle(mapOf(PAIR_ID to addPair("content://b", "/"))))
+        paused.change(paused.form!!.copy(enabled = false))
+        paused.save()
+        paused.done.first()
+
+        val list = FoldersViewModel(core, folders, syncs)
+        list.refresh()
+        list.state.first { it is ListState.Loaded }
+        server.passwordValid = false
+        list.syncAll()
+        val items = (
+            list.state.first { state ->
+                state is ListState.Loaded && state.items.any { it.status.lastRun != null }
+            } as ListState.Loaded
+            ).items
+        val synced = items.single { it.status.lastRun != null }
+        assertEquals(phone, synced.pair.id)
+        assertEquals(FailureKind.LOGIN_NEEDED, synced.status.lastRun!!.failure!!.kind)
+    }
+
+    @Test
+    fun cancelsARunningSync() = onMain {
+        addAccount()
+        val id = addPair("content://a", "/Phone")
+        server.hold = true
+        val details = details(id)
+        details.sync()
+        details.progress.first { it?.stage == SyncProgress.Stage.COMPARING }
+        details.cancel()
+        assertEquals(SyncProgress.Stage.STOPPING, details.progress.first()!!.stage)
+        server.hold = false
+        assertTrue(details.await(runs = 1).runs[0].cancelled)
+        assertTrue(folders.files.files.isEmpty())
     }
 }

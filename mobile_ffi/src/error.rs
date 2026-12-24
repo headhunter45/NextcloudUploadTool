@@ -1,5 +1,5 @@
 use nextcloud_client::NextcloudError;
-use nextcloud_sync::SyncError;
+use nextcloud_sync::{FailureKind, RunFailure, SyncError};
 
 /// What went wrong, by the kind of reaction it needs. The message is meant for people.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -93,6 +93,25 @@ impl From<SyncError> for NutError {
             SyncError::Database(_) | SyncError::UnsupportedSchema { .. } | SyncError::Json(_) => {
                 Self::Internal(message)
             }
+        }
+    }
+}
+
+impl From<&NutError> for RunFailure {
+    fn from(e: &NutError) -> Self {
+        let kind = match e {
+            NutError::Unauthorized(_) | NutError::SecretStore(_) | NutError::UnknownAccount(_) => {
+                FailureKind::LoginNeeded
+            }
+            NutError::Network(_) => FailureKind::Network,
+            NutError::Server(_) | NutError::NotFound(_) => FailureKind::Server,
+            NutError::RootMissing(_) => FailureKind::FolderMissing,
+            NutError::LocalStorage(_) => FailureKind::LocalStorage,
+            _ => FailureKind::Other,
+        };
+        Self {
+            kind,
+            message: e.to_string(),
         }
     }
 }

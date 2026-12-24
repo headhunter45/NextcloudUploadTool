@@ -6,8 +6,9 @@
 use nextcloud_client::StoredAccount;
 pub use nextcloud_client::{RemoteEntry, RemoteEntryKind};
 pub use nextcloud_sync::{
-    Action, ActionOutcome, ConflictKind, ConflictPolicy, ConflictReport, DeletePolicy, EntryKind,
-    FilterAction, FilterRule, FolderPair, LocalEntry, PathMessage, Resolution, SyncMode,
+    Action, ActionOutcome, ConflictChoice, ConflictKind, ConflictPolicy, ConflictReport,
+    DeletePolicy, EntryKind, FailureKind, FileVersion, FilterAction, FilterRule, FolderPair,
+    LocalEntry, OpenConflict, PathMessage, Resolution, RunFailure, SyncMode, SyncRun,
 };
 
 use crate::error::first_line;
@@ -203,7 +204,7 @@ pub struct FolderPair {
 // --- Syncing ---
 
 /// Options for `sync_pair`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct SyncOptions {
     /// Change nothing; the summary's `planned` lists what a sync would do.
     #[uniffi(default = false)]
@@ -211,6 +212,9 @@ pub struct SyncOptions {
     /// How many files to transfer at the same time.
     #[uniffi(default = 4)]
     pub concurrency: u32,
+    /// The user's decisions about conflicts listed by `pair_status`.
+    #[uniffi(default = [])]
+    pub choices: Vec<ConflictChoice>,
 }
 
 /// Receives progress while a pair syncs.
@@ -401,6 +405,33 @@ pub struct ConflictReport {
     pub conflict_copy: Option<String>,
 }
 
+/// The size and modification time of one side of a conflict.
+#[uniffi::remote(Record)]
+pub struct FileVersion {
+    pub size: u64,
+    /// Seconds since the Unix epoch.
+    pub mtime: Option<i64>,
+}
+
+/// A conflict that waits for the user's decision.
+#[uniffi::remote(Record)]
+pub struct OpenConflict {
+    pub path: String,
+    pub kind: ConflictKind,
+    /// Null if it was deleted on the device.
+    pub local: Option<FileVersion>,
+    /// Null if it was deleted on the server.
+    pub remote: Option<FileVersion>,
+}
+
+/// The user's decision about a conflict. It is ignored if either side changed since, so
+/// nobody decides about a version they have not seen.
+#[uniffi::remote(Record)]
+pub struct ConflictChoice {
+    pub conflict: OpenConflict,
+    pub resolution: Resolution,
+}
+
 /// A file and what happened to it.
 #[uniffi::remote(Record)]
 pub struct PathMessage {
@@ -456,4 +487,69 @@ impl From<nextcloud_sync::RunSummary> for SyncSummary {
             not_started: s.not_started as u64,
         }
     }
+}
+
+// --- History ---
+
+/// Why a sync could not be carried out.
+#[uniffi::remote(Enum)]
+pub enum FailureKind {
+    /// The user has to log in again.
+    LoginNeeded,
+    /// The server could not be reached.
+    Network,
+    /// The server reported an error.
+    Server,
+    /// The local or remote folder is gone.
+    FolderMissing,
+    /// Files on the device could not be read or written.
+    LocalStorage,
+    Other,
+}
+
+#[uniffi::remote(Record)]
+pub struct RunFailure {
+    pub kind: FailureKind,
+    pub message: String,
+}
+
+/// One past sync.
+#[uniffi::remote(Record)]
+pub struct SyncRun {
+    /// Later runs have higher ids.
+    pub id: i64,
+    /// Seconds since the Unix epoch.
+    pub started_at: i64,
+    /// Seconds since the Unix epoch.
+    pub finished_at: i64,
+    /// Set if the sync could not be carried out; everything below is empty then.
+    pub failure: Option<RunFailure>,
+    pub cancelled: bool,
+    pub uploaded: u64,
+    pub upload_bytes: u64,
+    pub downloaded: u64,
+    pub download_bytes: u64,
+    pub folders_created: u64,
+    pub deleted_local: u64,
+    pub deleted_remote: u64,
+    /// Conflicts settled in this run.
+    pub conflicts_resolved: u64,
+    /// Conflicts left for the user.
+    pub conflicts_open: u64,
+    /// The conflict copies that were made.
+    pub conflict_copies: Vec<String>,
+    /// Files that changed during the sync. Long lists are cut off, here and in `errors`.
+    pub skipped: Vec<PathMessage>,
+    pub errors: Vec<PathMessage>,
+    /// The number of errors, including those cut off.
+    pub error_count: u64,
+}
+
+/// How a pair is doing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairStatus {
+    /// Null if it was never synced.
+    pub last_run: Option<SyncRun>,
+    /// The conflicts waiting for the user, by path.
+    pub open_conflicts: Vec<OpenConflict>,
 }

@@ -487,6 +487,7 @@ impl App {
         let options = SyncOptions {
             dry_run,
             concurrency: 1,
+            choices: Vec::new(),
         };
         async move { core.sync_pair("p1".into(), fs, options, listener).await }
     }
@@ -772,4 +773,54 @@ async fn pairs_are_checked_and_forget_their_state_when_a_folder_changes() {
         matches!(result, Err(NutError::UnknownPair(_))),
         "{result:?}"
     );
+}
+
+#[tokio::test]
+async fn syncs_are_remembered_with_their_conflicts() {
+    let (app, mut pair) = App::with_pair().await;
+    pair.conflict_policy = ConflictPolicy::Defer;
+    app.core.save_pair(pair.clone()).await.unwrap();
+    let status = || app.core.pair_status("p1".into());
+    assert_eq!(status().await.unwrap().last_run, None);
+
+    let fs = Arc::new(MemoryFs::default());
+    fs.put("note.txt", b"mine", 1_700_000_000);
+    let theirs = ("note.txt".to_string(), b"theirs".to_vec());
+    app.server.files.lock().unwrap().extend([theirs]);
+    app.sync(&fs, true, None).await.unwrap();
+    assert_eq!(status().await.unwrap().last_run, None, "only a preview");
+
+    app.sync(&fs, false, None).await.unwrap();
+    let open = status().await.unwrap();
+    let run = open.last_run.unwrap();
+    assert!(run.started_at > 1_700_000_000 && run.finished_at >= run.started_at);
+    assert_eq!((run.conflicts_open, run.conflicts_resolved), (1, 0));
+    let conflict = open.open_conflicts[0].clone();
+    assert_eq!(conflict.path, "note.txt");
+    assert_eq!(conflict.remote.as_ref().unwrap().size, 6);
+
+    // A failure is remembered too, and leaves the conflicts alone.
+    app.secrets.broken.store(true, Ordering::SeqCst);
+    app.sync(&fs, false, None).await.unwrap_err();
+    app.secrets.broken.store(false, Ordering::SeqCst);
+    let failed = status().await.unwrap();
+    let failure = failed.last_run.unwrap().failure.unwrap();
+    assert_eq!(failure.kind, FailureKind::LoginNeeded);
+    assert_eq!(failed.open_conflicts.len(), 1);
+
+    let options = SyncOptions {
+        dry_run: false,
+        concurrency: 1,
+        choices: vec![ConflictChoice {
+            conflict,
+            resolution: Resolution::UseLocal,
+        }],
+    };
+    let summary = app.core.sync_pair("p1".into(), fs.clone(), options, None);
+    assert!(summary.await.unwrap().complete);
+    assert_eq!(app.server.files.lock().unwrap()["note.txt"], b"mine");
+    assert_eq!(status().await.unwrap().open_conflicts, []);
+    let runs = app.core.list_runs("p1".into(), 10).await.unwrap();
+    assert_eq!(runs.len(), 3);
+    assert_eq!(runs[0].conflicts_resolved, 1);
 }

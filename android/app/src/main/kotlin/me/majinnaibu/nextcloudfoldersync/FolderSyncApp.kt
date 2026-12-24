@@ -2,10 +2,14 @@ package me.majinnaibu.nextcloudfoldersync
 
 import android.app.Application
 import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import me.majinnaibu.nextcloudfoldersync.data.EncryptedSecretStore
 import me.majinnaibu.nextcloudfoldersync.data.PickedFolders
 import me.majinnaibu.nextcloudfoldersync.data.Settings
 import me.majinnaibu.nextcloudfoldersync.data.SyncCore
+import me.majinnaibu.nextcloudfoldersync.data.Syncs
 
 /** Owns what the whole app shares. */
 class FolderSyncApp : Application() {
@@ -21,4 +25,6 @@ class FolderSyncApp : Application() {
             secrets = EncryptedSecretStore(noBackupFilesDir.resolve("secrets")),
         )
     }
+
+    val syncs by lazy { Syncs(core, folders, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
 }

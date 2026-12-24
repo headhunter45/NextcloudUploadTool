@@ -19,7 +19,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -42,9 +44,18 @@ private const val ADD_ACCOUNT_ROUTE = "add-account?${AddAccountViewModel.SERVER}
 private fun addAccountRoute(server: String?) =
     "add-account?${AddAccountViewModel.SERVER}=${Uri.encode(server.orEmpty())}"
 
-private const val PAIR_ROUTE = "pair?${PairEditorViewModel.ID}={${PairEditorViewModel.ID}}"
+/** The screens about one pair, opened from the folders tab. */
+private enum class PairPage(private val path: String, @StringRes val title: Int) {
+    DETAILS("pair", R.string.folder_details),
+    EDIT("edit-pair", R.string.edit_folder),
+    CONFLICTS("conflicts", R.string.conflicts_title),
+    PREVIEW("preview", R.string.preview);
 
-private fun pairRoute(id: String?) = "pair?${PairEditorViewModel.ID}=${Uri.encode(id.orEmpty())}"
+    val route = "$path?$PAIR_ID={$PAIR_ID}"
+
+    /** The route for a pair; only [EDIT] can do without one. */
+    fun of(id: String?) = "$path?$PAIR_ID=${Uri.encode(id.orEmpty())}"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,15 +69,12 @@ fun FolderSyncUi() {
         val entry = navController.currentBackStackEntryAsState().value
         val route = entry?.destination?.route
         // Screens opened from a tab have a title of their own and lead back to it.
-        val subtitle = when (route) {
-            ADD_ACCOUNT_ROUTE -> R.string.add_account
-            PAIR_ROUTE ->
-                if (entry.arguments?.getString(PairEditorViewModel.ID).isNullOrEmpty()) {
-                    R.string.add_folder
-                } else {
-                    R.string.edit_folder
-                }
-            else -> null
+        val page = PairPage.entries.find { it.route == route }
+        val pairId = entry?.arguments?.getString(PAIR_ID)
+        val subtitle = when {
+            route == ADD_ACCOUNT_ROUTE -> R.string.add_account
+            page == PairPage.EDIT && pairId.isNullOrEmpty() -> R.string.add_folder
+            else -> page?.title
         }
         val current = when (route) {
             ADD_ACCOUNT_ROUTE -> Tab.ACCOUNTS
@@ -114,19 +122,30 @@ fun FolderSyncUi() {
             ) {
                 composable(Tab.FOLDERS.route) {
                     FoldersScreen(
-                        onEdit = { id -> navController.navigate(pairRoute(id)) { launchSingleTop = true } },
+                        onOpen = { id -> navController.open(PairPage.DETAILS, id) },
+                        onEdit = { id -> navController.open(PairPage.EDIT, id) },
                     )
                 }
-                composable(
-                    PAIR_ROUTE,
-                    arguments = listOf(navArgument(PairEditorViewModel.ID) { defaultValue = "" }),
-                ) {
+                pairPage(PairPage.DETAILS) { id ->
+                    PairDetailsScreen(
+                        onEdit = { navController.open(PairPage.EDIT, id) },
+                        onPreview = { navController.open(PairPage.PREVIEW, id) },
+                        onConflicts = { navController.open(PairPage.CONFLICTS, id) },
+                    )
+                }
+                pairPage(PairPage.EDIT) {
                     PairEditorScreen(
                         onAddAccount = {
                             navController.navigate(addAccountRoute(null)) { launchSingleTop = true }
                         },
-                        onSaved = { navController.popBackStack(Tab.FOLDERS.route, inclusive = false) },
+                        onSaved = { navController.popBackStack() },
                     )
+                }
+                pairPage(PairPage.CONFLICTS) {
+                    ConflictsScreen(onApplied = { navController.popBackStack() })
+                }
+                pairPage(PairPage.PREVIEW) {
+                    PreviewScreen(onSync = { navController.popBackStack() })
                 }
                 composable(Tab.ACCOUNTS.route) {
                     AccountsScreen(
@@ -146,5 +165,14 @@ fun FolderSyncUi() {
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings) }
             }
         }
+    }
+}
+
+private fun NavController.open(page: PairPage, id: String?) =
+    navigate(page.of(id)) { launchSingleTop = true }
+
+private fun NavGraphBuilder.pairPage(page: PairPage, content: @Composable (id: String) -> Unit) {
+    composable(page.route, arguments = listOf(navArgument(PAIR_ID) { defaultValue = "" })) {
+        content(it.arguments?.getString(PAIR_ID).orEmpty())
     }
 }

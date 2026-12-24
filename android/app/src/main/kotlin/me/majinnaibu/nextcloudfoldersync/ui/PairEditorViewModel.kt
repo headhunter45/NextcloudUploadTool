@@ -74,7 +74,7 @@ data class PairForm(
     )
 }
 
-/** Adds a folder pair, or edits the one whose id is saved as [ID]. */
+/** Adds a folder pair, or edits the one whose id is saved as [PAIR_ID]. */
 class PairEditorViewModel(
     private val core: SyncCore,
     private val folders: DeviceFolders,
@@ -127,7 +127,7 @@ class PairEditorViewModel(
     }
 
     private suspend fun load(core: NutCore): PairForm {
-        val id = saved.get<String>(ID).orEmpty()
+        val id = saved.get<String>(PAIR_ID).orEmpty()
         return if (id.isEmpty()) {
             PairForm()
         } else {
@@ -199,9 +199,8 @@ class PairEditorViewModel(
         }
     }
 
-    companion object {
-        const val ID = "id"
-        private const val FORM = "form"
+    private companion object {
+        const val FORM = "form"
     }
 }
 

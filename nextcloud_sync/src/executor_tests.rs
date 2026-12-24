@@ -1317,3 +1317,68 @@ async fn records_from_before_checksums_are_filled_in_without_a_transfer() {
         .overwrite_keeping_etag("/Remote/a.txt", b"hello!", 1_000);
     assert_eq!(env.sync_clean().await.downloaded, 1);
 }
+
+#[tokio::test]
+async fn open_conflicts_wait_for_a_decision_about_the_versions_seen() {
+    let env = Env::new(SyncMode::TwoWay).with_policy(ConflictPolicy::Defer);
+    let names = ["both", "local", "remote", "stale", "undecided"];
+    for name in names {
+        env.write(name, b"base", 1_000);
+    }
+    env.sync().await;
+    for name in names {
+        env.write(name, b"local!", 1_100);
+        env.remote.put(&format!("/Remote/{name}"), b"remote", 1_200);
+    }
+    let summary = env.sync().await;
+    let open = summary.open_conflicts;
+    assert_eq!(
+        open.iter().map(|c| &c.path).collect::<Vec<_>>(),
+        names.iter().collect::<Vec<_>>()
+    );
+    assert_eq!(open[0].kind, ConflictKind::BothModified);
+    assert_eq!(open[0].local.as_ref().unwrap().mtime, Some(1_100));
+    assert_eq!(open[0].remote.as_ref().unwrap().size, 6);
+
+    // The user decides, but meanwhile one of the files changes again.
+    env.write("stale", b"newer edit", 1_300);
+    let resolutions = [
+        Resolution::KeepBoth,
+        Resolution::UseLocal,
+        Resolution::UseRemote,
+        Resolution::UseRemote,
+    ];
+    let choices = open
+        .into_iter()
+        .zip(resolutions)
+        .map(|(conflict, resolution)| ConflictChoice {
+            conflict,
+            resolution,
+        })
+        .collect();
+    let summary = env
+        .sync_with(&SyncOptions {
+            choices,
+            ..Default::default()
+        })
+        .await;
+    let left: Vec<_> = summary
+        .open_conflicts
+        .iter()
+        .map(|c| c.path.as_str())
+        .collect();
+    assert_eq!(left, ["stale", "undecided"]);
+    assert_eq!(summary.open_conflicts[0].local.as_ref().unwrap().size, 10);
+
+    assert_eq!(env.read("both").unwrap(), b"remote");
+    let copy = summary
+        .conflicts
+        .iter()
+        .find_map(|c| c.conflict_copy.clone())
+        .unwrap();
+    assert_eq!(env.read(&copy).unwrap(), b"local!");
+    assert_eq!(env.read("local").unwrap(), b"local!");
+    assert_eq!(env.remote.read("/Remote/local").unwrap(), b"local!");
+    assert_eq!(env.read("remote").unwrap(), b"remote");
+    assert_eq!(env.read("stale").unwrap(), b"newer edit");
+}

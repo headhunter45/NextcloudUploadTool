@@ -76,7 +76,6 @@ This document defines the complete project roadmap and task tracking system for 
 
 | ID                  | Title                                                                      | Status      | Type        |
 | ------------------- | -------------------------------------------------------------------------- | ----------- | ----------- |
-| [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Pending     | Feature     |
 | [NUT-044](#nut-044) | Implement Android Scheduled Background Sync                                | Pending     | Feature     |
 | [NUT-045](#nut-045) | Implement Android Instant Sync on Local Changes                            | Pending     | Feature     |
 | [NUT-046](#nut-046) | Package and Release the Android App                                        | Pending     | Chore       |
@@ -124,6 +123,7 @@ This document defines the complete project roadmap and task tracking system for 
 | [NUT-040](#nut-040) | Scaffold Android App Project                                               | Done   | Foundation  |
 | [NUT-041](#nut-041) | Implement Android Account Login and Secure Credential Storage              | Done   | Feature     |
 | [NUT-042](#nut-042) | Implement Android Folder Pair Setup                                        | Done   | Feature     |
+| [NUT-043](#nut-043) | Implement Android Manual Sync, Status, and Conflict UI                     | Done   | Feature     |
 | [NUT-048](#nut-048) | Adopt Draft-Then-Publish Build and Release Workflow                        | Done   | Chore       |
 | [NUT-049](#nut-049) | Create Agent-Ready Template for the Draft-Then-Publish Release System      | Done   | Chore       |
 | [NUT-050](#nut-050) | Retry Folder Creation When the Server Reports HTTP 423 Locked              | Done   | Bug         |
@@ -1146,12 +1146,12 @@ Let users map a device folder to a Nextcloud folder and configure how it syncs. 
 - NUT-041
 
 
-<a id="nut-043" class="task" data-status="pending" data-task-type="feature"></a>
+<a id="nut-043" class="task" data-status="done" data-task-type="feature"></a>
 
 ### Implement Android Manual Sync, Status, and Conflict UI
 
 **ID:** NUT-043  
-**Status:** Pending  
+**Status:** Done  
 **Type:** Feature
 
 **Description:**  
@@ -1159,11 +1159,11 @@ Run a sync on demand and show users what happened, including conflicts that need
 
 **Requirements:**
 
-- [ ] "Sync now" per pair and for all pairs, with live progress (current file, bytes, counts) and cancel
-- [ ] Per-pair status: last sync time, result, files transferred, and errors
-- [ ] Conflicts screen: list deferred conflicts and resolve each by keeping local, keeping remote, or keeping both
-- [ ] Sync history / log screen with per-run summaries and error details
-- [ ] Dry-run preview showing what a sync would change before running it
+- [x] "Sync now" per pair and for all pairs, with live progress (current file, bytes, counts) and cancel
+- [x] Per-pair status: last sync time, result, files transferred, and errors
+- [x] Conflicts screen: list deferred conflicts and resolve each by keeping local, keeping remote, or keeping both
+- [x] Sync history / log screen with per-run summaries and error details
+- [x] Dry-run preview showing what a sync would change before running it
 
 **Dependencies:**
 
