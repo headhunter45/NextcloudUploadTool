@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 use tokio::io::AsyncRead;
 use tokio_util::io::ReaderStream;
 
+use crate::checksum::{Sha1Hasher, oc_checksum, sha1_hex};
 use crate::client::NextcloudClient;
 use crate::error::{NextcloudError, Result};
+use crate::models::UploadResult;
 use crate::progress::{ProgressCallback, ProgressEvent, ProgressStream};
 
 /// Default buffer size for streaming file uploads (64 KiB).
@@ -46,6 +48,97 @@ fn effective_chunk_size(total_size: u64, base: usize) -> usize {
     base.max(min_for_limit)
 }
 
+/// A condition the server checks before an upload replaces anything, so a remote change
+/// made since the caller last looked is detected instead of overwritten.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum UploadPrecondition {
+    /// Upload unconditionally (create or overwrite).
+    #[default]
+    None,
+    /// Only replace the remote file if its ETag (unquoted, as in
+    /// [`RemoteEntry::etag`](crate::RemoteEntry::etag)) is still this one.
+    IfMatch(String),
+    /// Only upload if nothing exists at the remote path yet.
+    IfAbsent,
+}
+
+/// Options for [`NextcloudClient::upload_file_with`].
+#[derive(Clone, Default)]
+pub struct UploadParams {
+    /// Called as the upload progresses.
+    pub callback: Option<ProgressCallback>,
+    /// Checked by the server before the upload replaces anything. When it does not hold,
+    /// the upload fails with [`NextcloudError::PreconditionFailed`] and nothing changes.
+    pub precondition: UploadPrecondition,
+    /// Modification time (Unix seconds) to give the remote file. `None` uses the local
+    /// file's modification time.
+    pub mtime: Option<i64>,
+}
+
+impl std::fmt::Debug for UploadParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UploadParams")
+            .field("callback", &self.callback.as_ref().map(|_| "<callback>"))
+            .field("precondition", &self.precondition)
+            .field("mtime", &self.mtime)
+            .finish()
+    }
+}
+
+/// What the server reported about a file it stored.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Uploaded {
+    pub size: u64,
+    pub etag: Option<String>,
+    pub file_id: Option<u64>,
+    /// The `OC-Checksum` value sent, if any.
+    pub checksum: Option<String>,
+}
+
+impl Uploaded {
+    fn from_response(size: u64, headers: &reqwest::header::HeaderMap) -> Self {
+        let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+        Self {
+            size,
+            etag: text("OC-ETag")
+                .or_else(|| text("ETag"))
+                .map(|e| e.trim_start_matches("W/").trim_matches('"').to_string()),
+            file_id: text("OC-FileId").and_then(parse_file_id),
+            checksum: None,
+        }
+    }
+}
+
+impl Uploaded {
+    fn into_result(self, remote_path: &str) -> UploadResult {
+        UploadResult {
+            remote_path: remote_path.to_string(),
+            bytes_uploaded: self.size,
+            share_url: None,
+            direct_download_url: None,
+            etag: self.etag,
+            file_id: self.file_id,
+            checksum: self.checksum,
+        }
+    }
+}
+
+/// Parses the numeric file id from an `OC-FileId` header (`00000076oc9gd2zdyzgh`: the id,
+/// zero-padded, followed by the instance id).
+pub(crate) fn parse_file_id(value: &str) -> Option<u64> {
+    let digits: String = value.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// Unix seconds for a file's modification time, if the platform reports one.
+fn file_mtime(metadata: &std::fs::Metadata) -> Option<i64> {
+    let modified = metadata.modified().ok()?;
+    Some(match modified.duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => d.as_secs() as i64,
+        Err(e) => -(e.duration().as_secs() as i64),
+    })
+}
+
 /// Tracks the time of the most recent upload progress (a body chunk handed to the transport).
 #[derive(Clone)]
 struct ActivityTracker {
@@ -76,19 +169,13 @@ impl NextcloudClient {
     /// Build the WebDAV uploads base URL for chunked transfers.
     ///
     /// Nextcloud chunked upload endpoint format:
-    /// `https://<host>/remote.php/dav/uploads/<username>/<upload_id>/`
+    /// `https://<host>/remote.php/dav/uploads/<user id>/<upload_id>/`
     pub fn uploads_url(&self, upload_id: &str) -> Result<url::Url> {
-        let username = self.username().ok_or_else(|| {
+        let user_id = self.user_id().ok_or_else(|| {
             NextcloudError::Other("Cannot generate uploads URL without username credentials".into())
         })?;
 
-        let clean_id = upload_id.trim_matches('/');
-        let path_segment = format!("remote.php/dav/uploads/{username}/{clean_id}/");
-
-        self.config
-            .server_url
-            .join(&path_segment)
-            .map_err(NextcloudError::from)
+        self.dav_url(&["remote.php", "dav", "uploads", user_id], upload_id, true)
     }
 
     /// Upload a stream of bytes to a Nextcloud WebDAV destination with optional progress reporting.
@@ -111,18 +198,32 @@ impl NextcloudClient {
         E: Into<Box<dyn std::error::Error + Send + Sync>> + 'static,
     {
         self.ensure_parent_folders(remote_path).await?;
-        self.put_stream(remote_path, stream, content_length, callback)
-            .await
+        let uploaded = self
+            .put_stream(
+                remote_path,
+                stream,
+                content_length,
+                callback,
+                &UploadPrecondition::None,
+                None,
+                None,
+            )
+            .await?;
+        Ok(uploaded.size)
     }
 
     /// Single streaming `PUT` to `remote_path` (parent folders must already exist).
+    #[allow(clippy::too_many_arguments)] // like the chunked-upload helpers below
     async fn put_stream<S, E>(
         &self,
         remote_path: &str,
         stream: S,
         content_length: Option<u64>,
         callback: Option<ProgressCallback>,
-    ) -> Result<u64>
+        precondition: &UploadPrecondition,
+        mtime: Option<i64>,
+        checksum: Option<&str>,
+    ) -> Result<Uploaded>
     where
         S: Stream<Item = std::result::Result<Bytes, E>> + Send + Sync + 'static,
         E: Into<Box<dyn std::error::Error + Send + Sync>> + 'static,
@@ -140,6 +241,19 @@ impl NextcloudClient {
         if let Some(len) = content_length {
             req = req.header(CONTENT_LENGTH, len);
         }
+        match precondition {
+            UploadPrecondition::None => {}
+            UploadPrecondition::IfMatch(etag) => {
+                req = req.header("If-Match", format!("\"{etag}\""))
+            }
+            UploadPrecondition::IfAbsent => req = req.header("If-None-Match", "*"),
+        }
+        if let Some(mtime) = mtime {
+            req = req.header("X-OC-MTime", mtime.to_string());
+        }
+        if let Some(checksum) = checksum {
+            req = req.header("OC-Checksum", checksum);
+        }
 
         let response = self
             .send_with_stall_guard(req, &activity, remote_path)
@@ -147,10 +261,45 @@ impl NextcloudClient {
 
         if response.status().is_success() {
             // 200 OK, 201 Created, or 204 No Content
-            Ok(content_length.unwrap_or(0))
+            Ok(Uploaded {
+                checksum: checksum.map(str::to_string),
+                ..Uploaded::from_response(content_length.unwrap_or(0), response.headers())
+            })
         } else {
             Err(self.upload_error(response, remote_path, None).await)
         }
+    }
+
+    /// Single `PUT` of `data` (parent folders must already exist), with the SHA1 of the data
+    /// as its `OC-Checksum`.
+    async fn put_bytes(
+        &self,
+        remote_path: &str,
+        data: Bytes,
+        params: &UploadParams,
+        mtime: Option<i64>,
+    ) -> Result<Uploaded> {
+        let checksum = oc_checksum(&sha1_hex(&data));
+        let len = data.len();
+        let slices = futures_util::stream::iter(
+            (0..len)
+                .step_by(DEFAULT_CHUNK_SIZE)
+                .map(move |off| {
+                    let end = std::cmp::min(off + DEFAULT_CHUNK_SIZE, len);
+                    Ok::<Bytes, std::io::Error>(data.slice(off..end))
+                })
+                .collect::<Vec<_>>(),
+        );
+        self.put_stream(
+            remote_path,
+            slices,
+            Some(len as u64),
+            params.callback.clone(),
+            &params.precondition,
+            mtime,
+            Some(&checksum),
+        )
+        .await
     }
 
     /// Create the parent folders of `remote_path`, if it has any.
@@ -200,7 +349,11 @@ impl NextcloudClient {
         context: Option<&str>,
     ) -> NextcloudError {
         let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED {
+        if status == reqwest::StatusCode::PRECONDITION_FAILED {
+            NextcloudError::PreconditionFailed {
+                path: remote_path.to_string(),
+            }
+        } else if status == reqwest::StatusCode::UNAUTHORIZED {
             NextcloudError::AuthenticationFailed {
                 username: self.username().unwrap_or("unknown").to_string(),
                 message: "Invalid credentials or unauthorized WebDAV access".to_string(),
@@ -239,6 +392,28 @@ impl NextcloudClient {
         remote_path: &str,
         callback: Option<ProgressCallback>,
     ) -> Result<u64> {
+        let params = UploadParams {
+            callback,
+            ..Default::default()
+        };
+        let result = self
+            .upload_file_with(local_path, remote_path, &params)
+            .await?;
+        Ok(result.bytes_uploaded)
+    }
+
+    /// Uploads a local file like [`upload_file`](Self::upload_file), with a precondition
+    /// and modification time, and returns what the server reported about the stored file
+    /// (its ETag and file id), as sync needs to record it.
+    ///
+    /// Parent folders are created as needed. The remote file gets the local file's
+    /// modification time unless [`UploadParams::mtime`] says otherwise.
+    pub async fn upload_file_with<P: AsRef<Path>>(
+        &self,
+        local_path: P,
+        remote_path: &str,
+        params: &UploadParams,
+    ) -> Result<UploadResult> {
         let local_path = local_path.as_ref();
         let metadata = tokio::fs::metadata(local_path).await?;
 
@@ -250,17 +425,29 @@ impl NextcloudClient {
         }
 
         let total_size = metadata.len();
+        let mtime = params.mtime.or_else(|| file_mtime(&metadata));
         self.ensure_parent_folders(remote_path).await?;
 
-        if total_size > NEXTCLOUD_CHUNK_SIZE as u64 {
-            self.upload_file_chunked(local_path, remote_path, total_size, callback)
-                .await
+        let uploaded = if total_size > NEXTCLOUD_CHUNK_SIZE as u64 {
+            self.upload_chunked_with_size(
+                local_path,
+                remote_path,
+                total_size,
+                NEXTCLOUD_CHUNK_SIZE,
+                params.callback.clone(),
+                &params.precondition,
+                mtime,
+            )
+            .await?
         } else {
-            let file = tokio::fs::File::open(local_path).await?;
-            let stream = ReaderStream::with_capacity(file, DEFAULT_CHUNK_SIZE);
-            self.put_stream(remote_path, stream, Some(total_size), callback)
-                .await
-        }
+            // Small files are read once, into memory, so their checksum can go in the
+            // request headers and always matches the bytes sent.
+            let data = tokio::fs::read(local_path).await?;
+            self.put_bytes(remote_path, Bytes::from(data), params, mtime)
+                .await?
+        };
+
+        Ok(uploaded.into_result(remote_path))
     }
 
     /// Upload a file using Nextcloud's chunked upload v2 API with [`NEXTCLOUD_CHUNK_SIZE`]
@@ -272,16 +459,21 @@ impl NextcloudClient {
         total_size: u64,
         callback: Option<ProgressCallback>,
     ) -> Result<u64> {
-        self.upload_chunked_with_size(
-            local_path,
-            remote_path,
-            total_size,
-            NEXTCLOUD_CHUNK_SIZE,
-            callback,
-        )
-        .await
+        let uploaded = self
+            .upload_chunked_with_size(
+                local_path,
+                remote_path,
+                total_size,
+                NEXTCLOUD_CHUNK_SIZE,
+                callback,
+                &UploadPrecondition::None,
+                None,
+            )
+            .await?;
+        Ok(uploaded.size)
     }
 
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
     async fn upload_chunked_with_size(
         &self,
         local_path: &Path,
@@ -289,7 +481,34 @@ impl NextcloudClient {
         total_size: u64,
         chunk_size: usize,
         callback: Option<ProgressCallback>,
-    ) -> Result<u64> {
+        precondition: &UploadPrecondition,
+        mtime: Option<i64>,
+    ) -> Result<Uploaded> {
+        let mut file = tokio::fs::File::open(local_path).await?;
+        self.upload_chunked_from(
+            &mut file,
+            remote_path,
+            total_size,
+            chunk_size,
+            callback,
+            precondition,
+            mtime,
+        )
+        .await
+    }
+
+    /// Chunked upload of exactly `total_size` bytes read from `reader`.
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
+    async fn upload_chunked_from(
+        &self,
+        reader: &mut (dyn AsyncRead + Send + Unpin),
+        remote_path: &str,
+        total_size: u64,
+        chunk_size: usize,
+        callback: Option<ProgressCallback>,
+        precondition: &UploadPrecondition,
+        mtime: Option<i64>,
+    ) -> Result<Uploaded> {
         let chunk_size = effective_chunk_size(total_size, chunk_size);
         let upload_id = format!(
             "nut-{}-{:08x}",
@@ -326,9 +545,10 @@ impl NextcloudClient {
         }
 
         // 2. Upload chunks, then 3. assemble; clean up the upload folder on any failure.
-        let result: Result<()> = async {
-            self.upload_chunks(
-                local_path,
+        let result: Result<Uploaded> = async {
+            let sha1 = self
+                .upload_chunks(
+                &mut *reader,
                 remote_path,
                 &upload_folder_url,
                 &destination,
@@ -337,32 +557,58 @@ impl NextcloudClient {
                 callback.clone(),
             )
             .await?;
+            // The checksum of the bytes actually sent, so a file that changes during the
+            // upload never gets a checksum for other content.
+            let checksum = oc_checksum(&sha1);
 
             let move_method =
                 Method::from_bytes(b"MOVE").map_err(|e| NextcloudError::Other(e.to_string()))?;
-            let move_res = self
+            let mut move_req = self
                 .upload_http
                 .request(move_method, upload_folder_url.join(".file")?)
                 .header("Destination", &destination)
                 .header("OC-Total-Length", total_size.to_string())
-                .header("Overwrite", "T")
-                .timeout(CHUNK_ASSEMBLY_TIMEOUT)
-                .send()
-                .await?;
+                .timeout(CHUNK_ASSEMBLY_TIMEOUT);
+            // On this MOVE, If-Match would be checked against the upload folder, not the
+            // target, so the target's ETag goes in a tagged `If` list (as the desktop
+            // client does), and "must not exist" is `Overwrite: F`.
+            move_req = match precondition {
+                UploadPrecondition::None => move_req.header("Overwrite", "T"),
+                UploadPrecondition::IfMatch(etag) => move_req
+                    .header("Overwrite", "T")
+                    .header("If", format!("<{destination}> ([\"{etag}\"])")),
+                UploadPrecondition::IfAbsent => move_req.header("Overwrite", "F"),
+            };
+            if let Some(mtime) = mtime {
+                move_req = move_req.header("X-OC-MTime", mtime.to_string());
+            }
+            move_req = move_req.header("OC-Checksum", &checksum);
+            let move_res = move_req.send().await?;
             if !move_res.status().is_success() {
                 let context = format!("Failed to assemble file at '{remote_path}'");
+                if move_res.status() == reqwest::StatusCode::PRECONDITION_FAILED {
+                    return Err(NextcloudError::PreconditionFailed {
+                        path: remote_path.to_string(),
+                    });
+                }
                 return Err(self
                     .upload_error(move_res, remote_path, Some(&context))
                     .await);
             }
-            Ok(())
+            Ok(Uploaded {
+                checksum: Some(checksum),
+                ..Uploaded::from_response(total_size, move_res.headers())
+            })
         }
         .await;
 
-        if let Err(e) = result {
-            let _ = self.http.delete(upload_folder_url).send().await;
-            return Err(e);
-        }
+        let uploaded = match result {
+            Ok(uploaded) => uploaded,
+            Err(e) => {
+                let _ = self.http.delete(upload_folder_url).send().await;
+                return Err(e);
+            }
+        };
 
         if let Some(ref cb) = callback {
             cb(ProgressEvent::Completed {
@@ -370,23 +616,23 @@ impl NextcloudClient {
             });
         }
 
-        Ok(total_size)
+        Ok(uploaded)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // private helper; all of these describe one upload
     async fn upload_chunks(
         &self,
-        local_path: &Path,
+        reader: &mut (dyn AsyncRead + Send + Unpin),
         remote_path: &str,
         upload_folder_url: &url::Url,
         destination: &str,
         total_size: u64,
         chunk_size: usize,
         callback: Option<ProgressCallback>,
-    ) -> Result<()> {
+    ) -> Result<String> {
         use tokio::io::AsyncReadExt;
 
-        let mut file = tokio::fs::File::open(local_path).await?;
+        let mut hasher = Sha1Hasher::new();
         let transferred = Arc::new(AtomicU64::new(0));
         let mut sent: u64 = 0;
         let mut chunk_number: usize = 1;
@@ -394,7 +640,8 @@ impl NextcloudClient {
         while sent < total_size {
             let len = std::cmp::min(chunk_size as u64, total_size - sent) as usize;
             let mut buffer = vec![0u8; len];
-            file.read_exact(&mut buffer).await?;
+            reader.read_exact(&mut buffer).await?;
+            hasher.update(&buffer);
             let chunk = Bytes::from(buffer);
 
             // Feed the chunk to the transport in small slices so progress and stall
@@ -446,7 +693,7 @@ impl NextcloudClient {
             chunk_number += 1;
         }
 
-        Ok(())
+        Ok(hasher.finish())
     }
 
     /// Upload data from any async reader (e.g. standard input `tokio::io::stdin()`).
@@ -469,6 +716,44 @@ impl NextcloudClient {
         let stream = ReaderStream::with_capacity(reader, DEFAULT_CHUNK_SIZE);
         self.upload_stream(remote_path, stream, total_size, callback)
             .await
+    }
+
+    /// Uploads exactly `size` bytes from `reader` with a precondition and modification time,
+    /// like [`upload_file_with`](Self::upload_file_with) for sources that are not files on
+    /// disk (such as Android content URIs). Files larger than [`NEXTCLOUD_CHUNK_SIZE`] use
+    /// chunked upload.
+    ///
+    /// Unlike `upload_file_with`, parent folders are not created: they must exist. `mtime`
+    /// is sent only if [`UploadParams::mtime`] is set.
+    pub async fn upload_reader_with<R>(
+        &self,
+        mut reader: R,
+        remote_path: &str,
+        size: u64,
+        params: &UploadParams,
+    ) -> Result<UploadResult>
+    where
+        R: AsyncRead + Send + Sync + Unpin + 'static,
+    {
+        let uploaded = if size > NEXTCLOUD_CHUNK_SIZE as u64 {
+            self.upload_chunked_from(
+                &mut reader,
+                remote_path,
+                size,
+                NEXTCLOUD_CHUNK_SIZE,
+                params.callback.clone(),
+                &params.precondition,
+                params.mtime,
+            )
+            .await?
+        } else {
+            use tokio::io::AsyncReadExt;
+            let mut data = vec![0u8; size as usize];
+            reader.read_exact(&mut data).await?;
+            self.put_bytes(remote_path, Bytes::from(data), params, params.mtime)
+                .await?
+        };
+        Ok(uploaded.into_result(remote_path))
     }
 
     /// Create a remote directory using the WebDAV `MKCOL` method.
@@ -736,7 +1021,13 @@ mod tests {
                             headers,
                             body_len,
                         });
-                        let resp = format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n");
+                        let stored = if (200..300).contains(&status) {
+                            "OC-ETag: \"srv-etag\"\r\nOC-FileId: 00000042ocinstance\r\n"
+                        } else {
+                            ""
+                        };
+                        let resp =
+                            format!("HTTP/1.1 {status} X\r\n{stored}Content-Length: 0\r\n\r\n");
                         if sock.write_all(resp.as_bytes()).await.is_err() {
                             return;
                         }
@@ -872,10 +1163,18 @@ mod tests {
         let callback: ProgressCallback = Arc::new(move |e| events_cb.lock().unwrap().push(e));
 
         let result = client
-            .upload_chunked_with_size(&file, "file.bin", 2500, 1024, Some(callback))
+            .upload_chunked_with_size(
+                &file,
+                "file.bin",
+                2500,
+                1024,
+                Some(callback),
+                &UploadPrecondition::None,
+                None,
+            )
             .await;
         std::fs::remove_file(&file).ok();
-        assert_eq!(result.unwrap(), 2500);
+        assert_eq!(result.unwrap().size, 2500);
 
         let reqs = log.lock().unwrap().clone();
         let destination = format!("{url}remote.php/dav/files/user/file.bin");
@@ -883,7 +1182,10 @@ mod tests {
         assert_eq!(methods, ["MKCOL", "PUT", "PUT", "PUT", "MOVE"]);
 
         let folder = &reqs[0].path;
-        assert!(folder.starts_with("/remote.php/dav/uploads/user/nut-"), "{folder}");
+        assert!(
+            folder.starts_with("/remote.php/dav/uploads/user/nut-"),
+            "{folder}"
+        );
         assert!(folder.ends_with('/'));
         for r in &reqs {
             assert_eq!(r.headers.get("destination"), Some(&destination), "{r:?}");
@@ -891,7 +1193,12 @@ mod tests {
 
         let chunks: Vec<(String, usize)> = reqs[1..4]
             .iter()
-            .map(|r| (r.path.trim_start_matches(folder.as_str()).to_string(), r.body_len))
+            .map(|r| {
+                (
+                    r.path.trim_start_matches(folder.as_str()).to_string(),
+                    r.body_len,
+                )
+            })
             .collect();
         assert_eq!(
             chunks,
@@ -902,17 +1209,30 @@ mod tests {
             ]
         );
         for r in &reqs[1..] {
-            assert_eq!(r.headers.get("oc-total-length").map(String::as_str), Some("2500"));
+            assert_eq!(
+                r.headers.get("oc-total-length").map(String::as_str),
+                Some("2500")
+            );
         }
         assert_eq!(reqs[4].path, format!("{folder}.file"));
 
         let events = events.lock().unwrap().clone();
-        assert_eq!(events.first(), Some(&ProgressEvent::Started { total_bytes: Some(2500) }));
-        assert_eq!(events.last(), Some(&ProgressEvent::Completed { total_bytes: 2500 }));
+        assert_eq!(
+            events.first(),
+            Some(&ProgressEvent::Started {
+                total_bytes: Some(2500)
+            })
+        );
+        assert_eq!(
+            events.last(),
+            Some(&ProgressEvent::Completed { total_bytes: 2500 })
+        );
         let progress: Vec<u64> = events
             .iter()
             .filter_map(|e| match e {
-                ProgressEvent::Progress { bytes_transferred, .. } => Some(*bytes_transferred),
+                ProgressEvent::Progress {
+                    bytes_transferred, ..
+                } => Some(*bytes_transferred),
                 _ => None,
             })
             .collect();
@@ -939,7 +1259,15 @@ mod tests {
         });
 
         let result = client
-            .upload_chunked_with_size(&file, "p.bin", size as u64, size, Some(callback))
+            .upload_chunked_with_size(
+                &file,
+                "p.bin",
+                size as u64,
+                size,
+                Some(callback),
+                &UploadPrecondition::None,
+                None,
+            )
             .await;
         std::fs::remove_file(&file).ok();
         result.unwrap();
@@ -962,12 +1290,23 @@ mod tests {
         let file = temp_file("fail.bin", 2500);
 
         let result = client
-            .upload_chunked_with_size(&file, "file.bin", 2500, 1024, None)
+            .upload_chunked_with_size(
+                &file,
+                "file.bin",
+                2500,
+                1024,
+                None,
+                &UploadPrecondition::None,
+                None,
+            )
             .await;
         std::fs::remove_file(&file).ok();
 
         match result {
-            Err(NextcloudError::ServerError { status: 507, message }) => {
+            Err(NextcloudError::ServerError {
+                status: 507,
+                message,
+            }) => {
                 assert!(message.contains("chunk 2"), "{message}")
             }
             other => panic!("expected 507 ServerError, got {other:?}"),
@@ -986,5 +1325,333 @@ mod tests {
         let size = effective_chunk_size(huge, base);
         assert!(huge.div_ceil(size as u64) <= NEXTCLOUD_MAX_CHUNKS);
         assert!(size > base);
+    }
+
+    // --- Preconditions, mtimes and stored-file metadata (NUT-033) ---
+
+    fn precondition_failed_for_put(method: &str, _path: &str) -> u16 {
+        if method == "PUT" {
+            412
+        } else {
+            ok_for_all(method, _path)
+        }
+    }
+
+    fn precondition_failed_for_move(method: &str, path: &str) -> u16 {
+        if method == "MOVE" {
+            412
+        } else {
+            ok_for_all(method, path)
+        }
+    }
+
+    #[tokio::test]
+    async fn upload_file_with_sends_precondition_and_mtime_and_returns_metadata() {
+        let (url, log) = spawn_recording_server(ok_for_all).await;
+        let client = mkcol_client(&url);
+        let file = temp_file("with.bin", 300);
+        let local_mtime = file_mtime(&std::fs::metadata(&file).unwrap()).unwrap();
+
+        let result = client
+            .upload_file_with(
+                &file,
+                "f.bin",
+                &UploadParams {
+                    precondition: UploadPrecondition::IfMatch("abc123".into()),
+                    ..Default::default()
+                },
+            )
+            .await;
+        let absent = client
+            .upload_file_with(
+                &file,
+                "g.bin",
+                &UploadParams {
+                    precondition: UploadPrecondition::IfAbsent,
+                    mtime: Some(1_000_000_000),
+                    ..Default::default()
+                },
+            )
+            .await;
+        std::fs::remove_file(&file).ok();
+
+        let result = result.unwrap();
+        assert_eq!(result.bytes_uploaded, 300);
+        assert_eq!(result.remote_path, "f.bin");
+        assert_eq!(result.etag.as_deref(), Some("srv-etag"));
+        assert_eq!(result.file_id, Some(42));
+        absent.unwrap();
+        let expected = format!(
+            "SHA1:{}",
+            sha1_hex(&std::iter::repeat_n(b'z', 300).collect::<Vec<_>>())
+        );
+        assert_eq!(result.checksum.as_deref(), Some(expected.as_str()));
+
+        let reqs = log.lock().unwrap().clone();
+        let puts: Vec<_> = reqs.iter().filter(|r| r.method == "PUT").collect();
+        assert_eq!(puts[0].headers.get("oc-checksum"), Some(&expected));
+        assert_eq!(
+            puts[0].headers.get("if-match").map(String::as_str),
+            Some("\"abc123\"")
+        );
+        assert_eq!(
+            puts[0].headers.get("x-oc-mtime"),
+            Some(&local_mtime.to_string())
+        );
+        assert!(!puts[0].headers.contains_key("if-none-match"));
+        assert_eq!(
+            puts[1].headers.get("if-none-match").map(String::as_str),
+            Some("*")
+        );
+        assert_eq!(
+            puts[1].headers.get("x-oc-mtime").map(String::as_str),
+            Some("1000000000")
+        );
+        assert!(!puts[1].headers.contains_key("if-match"));
+    }
+
+    #[tokio::test]
+    async fn failed_upload_precondition_is_reported() {
+        let (url, _) = spawn_recording_server(precondition_failed_for_put).await;
+        let file = temp_file("pre.bin", 10);
+        let result = mkcol_client(&url)
+            .upload_file_with(
+                &file,
+                "f.bin",
+                &UploadParams {
+                    precondition: UploadPrecondition::IfMatch("old".into()),
+                    ..Default::default()
+                },
+            )
+            .await;
+        std::fs::remove_file(&file).ok();
+        assert!(
+            matches!(result, Err(NextcloudError::PreconditionFailed { ref path }) if path == "f.bin"),
+            "{result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn chunked_upload_puts_the_precondition_on_the_final_move() {
+        let (url, log) = spawn_recording_server(ok_for_all).await;
+        let client = mkcol_client(&url);
+        let file = temp_file("chunk-pre.bin", 2500);
+        let if_match = UploadPrecondition::IfMatch("e1".into());
+        let uploaded = client
+            .upload_chunked_with_size(&file, "dir/f.bin", 2500, 1024, None, &if_match, Some(77))
+            .await;
+        let absent = client
+            .upload_chunked_with_size(
+                &file,
+                "g.bin",
+                2500,
+                1024,
+                None,
+                &UploadPrecondition::IfAbsent,
+                None,
+            )
+            .await;
+        std::fs::remove_file(&file).ok();
+        let uploaded = uploaded.unwrap();
+        assert_eq!(uploaded.etag.as_deref(), Some("srv-etag"));
+        assert_eq!(uploaded.file_id, Some(42));
+        absent.unwrap();
+        // Hashed while the chunks were read, and sent only on the final MOVE.
+        let expected = format!(
+            "SHA1:{}",
+            sha1_hex(&std::iter::repeat_n(b'z', 2500).collect::<Vec<_>>())
+        );
+        assert_eq!(uploaded.checksum.as_deref(), Some(expected.as_str()));
+
+        let reqs = log.lock().unwrap().clone();
+        let moves: Vec<_> = reqs.iter().filter(|r| r.method == "MOVE").collect();
+        assert_eq!(moves[0].headers.get("oc-checksum"), Some(&expected));
+        assert!(
+            reqs.iter()
+                .filter(|r| r.method == "PUT")
+                .all(|r| !r.headers.contains_key("oc-checksum"))
+        );
+        let destination = format!("{url}remote.php/dav/files/user/dir/f.bin");
+        assert_eq!(
+            moves[0].headers.get("if"),
+            Some(&format!("<{destination}> ([\"e1\"])"))
+        );
+        assert_eq!(
+            moves[0].headers.get("overwrite").map(String::as_str),
+            Some("T")
+        );
+        assert_eq!(
+            moves[0].headers.get("x-oc-mtime").map(String::as_str),
+            Some("77")
+        );
+        // If-Match on this MOVE would be checked against the upload folder.
+        assert!(reqs.iter().all(|r| !r.headers.contains_key("if-match")));
+        assert_eq!(
+            moves[1].headers.get("overwrite").map(String::as_str),
+            Some("F")
+        );
+        assert!(!moves[1].headers.contains_key("if"));
+    }
+
+    #[tokio::test]
+    async fn chunked_precondition_failure_cleans_up_the_upload_folder() {
+        let (url, log) = spawn_recording_server(precondition_failed_for_move).await;
+        let file = temp_file("chunk-412.bin", 2500);
+        let result = mkcol_client(&url)
+            .upload_chunked_with_size(
+                &file,
+                "f.bin",
+                2500,
+                1024,
+                None,
+                &UploadPrecondition::IfMatch("old".into()),
+                None,
+            )
+            .await;
+        std::fs::remove_file(&file).ok();
+        assert!(
+            matches!(result, Err(NextcloudError::PreconditionFailed { .. })),
+            "{result:?}"
+        );
+        let methods = mkcol_methods(&log);
+        assert_eq!(
+            methods.last().map(String::as_str),
+            Some("DELETE"),
+            "{methods:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_uses_single_put_or_chunks_by_size() {
+        let (url, log) = spawn_recording_server(ok_for_all).await;
+        let client = mkcol_client(&url);
+        let small = client
+            .upload_reader_with(
+                &b"hello"[..],
+                "dir/small.txt",
+                5,
+                &UploadParams {
+                    precondition: UploadPrecondition::IfAbsent,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!((small.bytes_uploaded, small.file_id), (5, Some(42)));
+
+        let big = vec![3u8; NEXTCLOUD_CHUNK_SIZE + 1000];
+        let size = big.len() as u64;
+        let result = client
+            .upload_reader_with(
+                std::io::Cursor::new(big),
+                "big.bin",
+                size,
+                &UploadParams {
+                    mtime: Some(55),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.bytes_uploaded, size);
+
+        let reqs = log.lock().unwrap().clone();
+        let methods: Vec<&str> = reqs.iter().map(|r| r.method.as_str()).collect();
+        // No parent folders are created; the big file goes in two chunks.
+        assert_eq!(methods, ["PUT", "MKCOL", "PUT", "PUT", "MOVE"]);
+        assert_eq!(reqs[0].headers.get("if-none-match").map(String::as_str), Some("*"));
+        assert!(!reqs[0].headers.contains_key("x-oc-mtime"), "mtime only when given");
+        let chunk_bytes: usize = reqs[2..4].iter().map(|r| r.body_len).sum();
+        assert_eq!(chunk_bytes as u64, size);
+        assert_eq!(reqs[4].headers.get("x-oc-mtime").map(String::as_str), Some("55"));
+    }
+
+    #[test]
+    fn parses_oc_file_ids() {
+        assert_eq!(parse_file_id("00000076oc9gd2zdyzgh"), Some(76));
+        assert_eq!(parse_file_id("12345"), Some(12345));
+        assert_eq!(parse_file_id("ocabc"), None);
+    }
+
+    // --- delete / move / rename (operations.rs) ---
+
+    fn operations_server(method: &str, path: &str) -> u16 {
+        match (method, path) {
+            ("DELETE", p) if p.ends_with("/gone.txt") => 404,
+            ("DELETE", _) => 204,
+            ("MOVE", p) if p.ends_with("/missing.txt") => 404,
+            ("MOVE", p) if p.ends_with("/taken.txt") => 412,
+            ("MOVE", _) => 201,
+            _ => 500,
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_treats_missing_as_success_and_refuses_the_root() {
+        let (url, log) = spawn_recording_server(operations_server).await;
+        let client = mkcol_client(&url);
+        client.delete("a/b c.txt").await.unwrap();
+        client.delete("gone.txt").await.unwrap();
+        assert!(matches!(
+            client.delete("/").await,
+            Err(NextcloudError::InvalidPath { .. })
+        ));
+        let reqs = log.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 2);
+        assert_eq!(reqs[0].path, "/remote.php/dav/files/user/a/b%20c.txt");
+    }
+
+    #[tokio::test]
+    async fn move_sends_destination_and_overwrite_and_maps_errors() {
+        let (url, log) = spawn_recording_server(operations_server).await;
+        let client = mkcol_client(&url);
+        client
+            .move_item("a/x #1.txt", "b/y?.txt", true)
+            .await
+            .unwrap();
+        client.move_item("a/x.txt", "b/z.txt", false).await.unwrap();
+        let taken = client.move_item("taken.txt", "b/z.txt", false).await;
+        assert!(
+            matches!(taken, Err(NextcloudError::AlreadyExists { ref path }) if path == "b/z.txt"),
+            "{taken:?}"
+        );
+        let missing = client.move_item("missing.txt", "b/z.txt", true).await;
+        assert!(
+            matches!(missing, Err(NextcloudError::NotFound { ref path }) if path == "missing.txt"),
+            "{missing:?}"
+        );
+
+        let reqs = log.lock().unwrap().clone();
+        assert_eq!(reqs[0].path, "/remote.php/dav/files/user/a/x%20%231.txt");
+        assert_eq!(
+            reqs[0].headers.get("destination"),
+            Some(&format!("{url}remote.php/dav/files/user/b/y%3F.txt"))
+        );
+        assert_eq!(
+            reqs[0].headers.get("overwrite").map(String::as_str),
+            Some("T")
+        );
+        assert_eq!(
+            reqs[1].headers.get("overwrite").map(String::as_str),
+            Some("F")
+        );
+    }
+
+    #[tokio::test]
+    async fn rename_stays_in_the_same_folder_and_never_overwrites() {
+        let (url, log) = spawn_recording_server(operations_server).await;
+        let client = mkcol_client(&url);
+        client.rename("docs/old.txt", "new.txt").await.unwrap();
+        client.rename("top.txt", "renamed.txt").await.unwrap();
+        assert!(client.rename("docs/old.txt", "a/b").await.is_err());
+        assert!(client.rename("docs/old.txt", "").await.is_err());
+
+        let reqs = log.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 2);
+        assert!(
+            reqs[0].headers["destination"].ends_with("/remote.php/dav/files/user/docs/new.txt")
+        );
+        assert_eq!(reqs[0].headers["overwrite"], "F");
+        assert!(reqs[1].headers["destination"].ends_with("/remote.php/dav/files/user/renamed.txt"));
     }
 }

@@ -5,22 +5,17 @@ use crate::client::NextcloudClient;
 use crate::error::{NextcloudError, Result};
 
 /// Nextcloud OCS Share Type enumeration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum ShareType {
     User = 0,
     Group = 1,
+    #[default]
     PublicLink = 3,
     Email = 4,
     Federated = 6,
     Circle = 7,
     Room = 10,
-}
-
-impl Default for ShareType {
-    fn default() -> Self {
-        Self::PublicLink
-    }
 }
 
 /// Request parameters for creating a new share via the Nextcloud OCS API.
@@ -106,7 +101,7 @@ pub struct ShareInfo {
 
 // Internal OCS envelope format
 #[derive(Debug, Deserialize)]
-struct OcsEnvelope<T> {
+pub(crate) struct OcsEnvelope<T> {
     ocs: OcsPayload<T>,
 }
 
@@ -122,6 +117,27 @@ struct OcsMeta {
     status: String,
     statuscode: i32,
     message: Option<String>,
+}
+
+impl<T> OcsEnvelope<T> {
+    /// The payload, or the error the server reported instead.
+    pub(crate) fn into_data(self) -> Result<T> {
+        // OCS statuscode 200 = Success in OCS v2
+        if self.ocs.meta.statuscode == 200 || self.ocs.meta.statuscode == 100 {
+            self.ocs.data.ok_or_else(|| {
+                NextcloudError::Other("OCS API returned success status but missing data payload".into())
+            })
+        } else {
+            Err(NextcloudError::OcsApiError {
+                status_code: self.ocs.meta.statuscode,
+                message: self
+                    .ocs
+                    .meta
+                    .message
+                    .unwrap_or(self.ocs.meta.status),
+            })
+        }
+    }
 }
 
 impl NextcloudClient {
@@ -169,21 +185,7 @@ impl NextcloudClient {
 
         let envelope: OcsEnvelope<ShareInfo> = response.json().await?;
 
-        // OCS statuscode 200 = Success in OCS v2
-        if envelope.ocs.meta.statuscode == 200 || envelope.ocs.meta.statuscode == 100 {
-            envelope.ocs.data.ok_or_else(|| {
-                NextcloudError::Other("OCS API returned success status but missing data payload".into())
-            })
-        } else {
-            Err(NextcloudError::OcsApiError {
-                status_code: envelope.ocs.meta.statuscode,
-                message: envelope
-                    .ocs
-                    .meta
-                    .message
-                    .unwrap_or_else(|| envelope.ocs.meta.status),
-            })
-        }
+        envelope.into_data()
     }
 
     /// Convenience helper to create a public link share for a remote path.
@@ -221,7 +223,7 @@ impl NextcloudClient {
                     .ocs
                     .meta
                     .message
-                    .unwrap_or_else(|| envelope.ocs.meta.status),
+                    .unwrap_or(envelope.ocs.meta.status),
             })
         }
     }

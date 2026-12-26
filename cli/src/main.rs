@@ -1,4 +1,4 @@
-use clap::{Args, CommandFactory, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use clap_complete::{generate, Shell};
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use serde::Serialize;
@@ -12,6 +12,8 @@ use nextcloud_client::{
     initiate_login_flow, poll_login_flow, ClientConfig, CredentialStore, NextcloudClient,
     ProgressCallback, ProgressEvent, Result, UploadOptions,
 };
+
+mod sync;
 
 #[derive(Parser, Debug, PartialEq)]
 #[command(
@@ -33,6 +35,9 @@ enum Commands {
 
     /// Upload a file or stream to Nextcloud
     Upload(UploadArgs),
+
+    /// Sync a local folder with a Nextcloud folder (one run; schedule it with cron for more)
+    Sync(sync::SyncArgs),
 
     /// Manage configured Nextcloud accounts
     #[command(subcommand)]
@@ -207,9 +212,17 @@ async fn main() {
     // verify the embedded version (see `nextcloud_client::VERSION_MARKER`).
     std::hint::black_box(nextcloud_client::VERSION_MARKER);
 
-    let cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
 
     let result = match cli.command {
+        Commands::Sync(args) => {
+            let sync_matches = matches
+                .subcommand_matches("sync")
+                .expect("the sync subcommand was parsed");
+            let code = sync::run(args, sync_matches).await;
+            std::process::exit(code);
+        }
         Commands::Login(args) => handle_login(args).await,
         Commands::Upload(args) => handle_upload(args).await,
         Commands::Account(AccountCommands::List(args)) | Commands::Accounts(args) => {
@@ -319,6 +332,12 @@ async fn handle_login(args: LoginArgs) -> Result<()> {
                 &creds.app_password,
                 args.default,
             )?;
+            match CredentialStore::resolve_user_id(&account.id).await {
+                Ok(resolved) => account = resolved,
+                Err(e) => eprintln!(
+                    "\x1b[1;33mwarning:\x1b[0m Could not look up your user ID: {e}\n    If you logged in with an email address, run 'nut login' again before uploading."
+                ),
+            }
 
             if let Some(lbl) = args.label {
                 account.label = Some(lbl);
@@ -349,9 +368,10 @@ async fn save_and_verify_account(
     let client = NextcloudClient::new(config)?;
 
     // Verify authentication and connectivity
-    client.test_connection().await?;
+    let user_id = client.verify_login().await?;
 
     let mut account = CredentialStore::save_account(server_url, username, password, is_default)?;
+    CredentialStore::set_user_id(&account.id, &user_id)?;
 
     if let Some(lbl) = label {
         account.label = Some(lbl);
@@ -802,7 +822,7 @@ mod tests {
 
     #[test]
     fn test_cli_account_flag_parsing() {
-        let parsed = Cli::try_parse_from(&[
+        let parsed = Cli::try_parse_from([
             "nut",
             "upload",
             "--account",
@@ -822,7 +842,7 @@ mod tests {
 
     #[test]
     fn test_cli_account_subcommands_parsing() {
-        let parsed = Cli::try_parse_from(&["nut", "account", "default", "Work"]).unwrap();
+        let parsed = Cli::try_parse_from(["nut", "account", "default", "Work"]).unwrap();
         match parsed.command {
             Commands::Account(AccountCommands::Default { account }) => {
                 assert_eq!(account, "Work");
@@ -830,7 +850,7 @@ mod tests {
             _ => panic!("Expected Account Default command"),
         }
 
-        let parsed_del = Cli::try_parse_from(&["nut", "account", "delete", "bob@cloud.com"]).unwrap();
+        let parsed_del = Cli::try_parse_from(["nut", "account", "delete", "bob@cloud.com"]).unwrap();
         match parsed_del.command {
             Commands::Account(AccountCommands::Delete { account }) => {
                 assert_eq!(account, "bob@cloud.com");
@@ -838,7 +858,7 @@ mod tests {
             _ => panic!("Expected Account Delete command"),
         }
 
-        let parsed_list = Cli::try_parse_from(&["nut", "accounts", "--json"]).unwrap();
+        let parsed_list = Cli::try_parse_from(["nut", "accounts", "--json"]).unwrap();
         match parsed_list.command {
             Commands::Accounts(args) => {
                 assert!(args.json);
@@ -858,7 +878,7 @@ mod tests {
         ];
 
         for (name, expected_shell) in shells {
-            let parsed = Cli::try_parse_from(&["nut", "completions", name]).unwrap();
+            let parsed = Cli::try_parse_from(["nut", "completions", name]).unwrap();
             match parsed.command {
                 Commands::Completions { shell } => {
                     assert_eq!(shell, expected_shell);

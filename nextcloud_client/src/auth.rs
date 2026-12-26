@@ -86,22 +86,17 @@ pub async fn poll_login_flow(
     }
 }
 
-/// High-level interactive browser login helper.
+/// Polls Login Flow v2 until the user grants access or `timeout` passes.
 ///
-/// 1. Initiates Login Flow v2 with the Nextcloud server.
-/// 2. Opens the login URL in the user's default web browser.
-/// 3. Polls the endpoint until authorization succeeds or `timeout` is reached.
-pub async fn interactive_browser_login(
+/// The library never opens a browser: show or open `flow.login` yourself (the desktop apps
+/// open it in the default browser, a mobile app can use a Custom Tab or web view), then call
+/// this to wait for the result.
+pub async fn wait_for_login_flow(
     http: &reqwest::Client,
-    server_url: &Url,
+    poll: &LoginFlowPollInfo,
     poll_interval: Duration,
     timeout: Duration,
 ) -> Result<LoginFlowPollSuccess> {
-    let flow = initiate_login_flow(http, server_url).await?;
-
-    // Attempt to open the default system browser
-    let _ = open::that(&flow.login);
-
     let start_time = tokio::time::Instant::now();
 
     loop {
@@ -113,10 +108,30 @@ pub async fn interactive_browser_login(
 
         sleep(poll_interval).await;
 
-        if let Some(creds) = poll_login_flow(http, &flow.poll.endpoint, &flow.poll.token).await? {
+        if let Some(creds) = poll_login_flow(http, &poll.endpoint, &poll.token).await? {
             return Ok(creds);
         }
     }
+}
+
+/// High-level interactive browser login helper (desktop only).
+///
+/// 1. Initiates Login Flow v2 with the Nextcloud server.
+/// 2. Opens the login URL in the user's default web browser.
+/// 3. Polls the endpoint until authorization succeeds or `timeout` is reached.
+#[cfg(feature = "desktop")]
+pub async fn interactive_browser_login(
+    http: &reqwest::Client,
+    server_url: &Url,
+    poll_interval: Duration,
+    timeout: Duration,
+) -> Result<LoginFlowPollSuccess> {
+    let flow = initiate_login_flow(http, server_url).await?;
+
+    // Attempt to open the default system browser
+    let _ = open::that(&flow.login);
+
+    wait_for_login_flow(http, &flow.poll, poll_interval, timeout).await
 }
 
 #[cfg(test)]

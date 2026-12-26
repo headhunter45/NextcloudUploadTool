@@ -1,5 +1,6 @@
 import installationMd from "../../docs/installation.md?raw";
 import guiGuideMd from "../../docs/gui-guide.md?raw";
+import androidAppMd from "../../docs/android-app.md?raw";
 import cliReferenceMd from "../../docs/cli-reference.md?raw";
 import automationRecipesMd from "../../docs/automation-recipes.md?raw";
 import multiAccountMd from "../../docs/multi-account.md?raw";
@@ -84,6 +85,14 @@ export const DOC_PAGES: DocPage[] = [
     badge: "Desktop GUI",
     sourceFile: "docs/gui-guide.md",
     markdown: guiGuideMd,
+  },
+  {
+    id: "android-app",
+    title: "Android App Guide",
+    subtitle: "Folder Sync for Nextcloud: set up folders, automatic syncs, and conflicts.",
+    badge: "Android",
+    sourceFile: "docs/android-app.md",
+    markdown: androidAppMd,
   },
   {
     id: "cli-reference",

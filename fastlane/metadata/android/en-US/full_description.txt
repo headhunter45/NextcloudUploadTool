@@ -1,0 +1,25 @@
+Keep folders on your Android device in sync with your own Nextcloud: photos, documents, notes or anything else. Pick a folder on the device and one in Nextcloud, choose the direction, and the app does the rest.
+
+What you can do:
+
+* Back up new photos and other files within seconds, or sync every 15 minutes to once a day
+* Upload only, download only, sync both ways, or make one side an exact copy of the other
+* Decide whether deletions are synced
+* Decide what happens when a file changed on both sides: keep both versions, let one side win, or choose yourself for each file
+* Sync only on Wi-Fi, or only while charging
+* Leave out files and folders by name
+* See what a sync would change before running it
+* Look up what each past sync did, and any errors
+* Use several Nextcloud accounts and servers
+
+Private by design:
+
+* No ads, no analytics, no tracking
+* The app talks only to the servers you add
+* It sees only the folders you pick, not all your files
+* Passwords are encrypted with a key kept in the Android Keystore
+* Open source under the MIT license
+
+You need an account on a Nextcloud server. Android decides when background work runs, so a scheduled sync can start later than planned.
+
+This is an independent app. It is not made or endorsed by Nextcloud GmbH.

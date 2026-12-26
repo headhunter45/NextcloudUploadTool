@@ -1,0 +1,28 @@
+[package]
+name = "mobile_ffi"
+version = "0.2.0"
+edition = "2024"
+description = "Kotlin and Swift bindings (UniFFI) for the Nextcloud client and sync engine"
+
+[lib]
+# cdylib for Android (JNA loads it), staticlib for iOS, lib for the tests.
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# The uniffi-bindgen tool, which writes the Kotlin/Swift code for a built library.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+nextcloud_client = { path = "../nextcloud_client", default-features = false, features = ["rustls"] }
+nextcloud_sync = { path = "../nextcloud_sync", default-features = false, features = ["rustls"] }
+thiserror = "2.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+uniffi = "0.33"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "macros", "time"] }

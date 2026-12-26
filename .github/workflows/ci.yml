@@ -38,7 +38,7 @@ jobs:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -94,6 +94,8 @@ jobs:
       - name: Install Rust stable
         if: steps.check_cache.outputs.skip_build != 'true'
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Setup Rust cache
         if: steps.check_cache.outputs.skip_build != 'true'
@@ -107,7 +109,7 @@ jobs:
 
       - name: Setup Node.js & Corepack (Yarn Berry)
         if: steps.check_cache.outputs.skip_build != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -128,6 +130,15 @@ jobs:
         run: |
           yarn install --immutable
           yarn build
+
+      # One platform is enough: hardly any of the code depends on it. The second run covers
+      # the features the Android app uses.
+      - name: Check for Clippy warnings
+        if: runner.os == 'Linux' && steps.check_cache.outputs.skip_build != 'true'
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p nextcloud_client -p nextcloud_sync --all-targets --no-default-features --features nextcloud_client/rustls,nextcloud_sync/rustls -- -D warnings
+          cargo clippy -p mobile_ffi --all-targets --all-features -- -D warnings
 
       - name: Run Workspace Tests
         if: steps.check_cache.outputs.skip_build != 'true'
@@ -206,9 +217,51 @@ jobs:
             -f description="CI failed on ${{ matrix.os }}" \
             -f target_url="${RUN_URL}" >/dev/null || true
 
+  android:
+    name: Android App
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 28.2.13676358 # as in scripts/build-android.sh and android/app/build.gradle.kts
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0 # tags are needed to compute the version
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk || cargo install cargo-ndk --locked
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android NDK
+        run: |
+          set -euo pipefail
+          yes 2>/dev/null | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" >/dev/null || true
+          test -d "${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          # The runner presets this to another version.
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Build the debug APK, run unit tests and lint
+        working-directory: android
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --continue
+
   ci-gate:
     name: CI Merge Gate
-    needs: [test]
+    needs: [test, android]
     if: always()
     runs-on: ubuntu-latest
     env:
@@ -221,13 +274,13 @@ jobs:
           set -euo pipefail
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-          if [ "${{ needs.test.result }}" != "success" ]; then
+          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.android.result }}" != "success" ]; then
             gh api "repos/${GITHUB_REPOSITORY}/statuses/${TARGET_SHA}" \
               -f state="failure" \
               -f context="ci/gate" \
               -f description="One or more CI platform checks failed or were cancelled" \
               -f target_url="${RUN_URL}" >/dev/null || true
-            echo "::error::CI platform checks did not succeed (result: ${{ needs.test.result }})."
+            echo "::error::CI platform checks did not succeed (tests: ${{ needs.test.result }}, Android: ${{ needs.android.result }})."
             exit 1
           fi
 
@@ -252,7 +305,7 @@ jobs:
       prerelease: ${{ steps.compute.outputs.prerelease }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0 # tags are needed to compute the version
 
@@ -302,7 +355,7 @@ jobs:
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build release notes from CHANGELOG.md
         shell: bash
@@ -378,7 +431,7 @@ jobs:
       NUT_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -435,7 +488,7 @@ jobs:
           Compress-Archive -Path staging/* -DestinationPath ${{ matrix.artifact_name }}
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
@@ -460,10 +513,10 @@ jobs:
       NUT_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -507,7 +560,7 @@ jobs:
 
       - name: Build Tauri GUI and upload bundles to the draft release
         id: tauri
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -525,9 +578,104 @@ jobs:
             exit 1
           fi
 
+  build-android:
+    name: Build Android App
+    needs: [version, draft-release]
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 28.2.13676358 # as in scripts/build-android.sh and android/app/build.gradle.kts
+      NUT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # Without a release key, the release goes ahead without the Android app.
+      - name: Check for the signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE}" && -n "${KEYSTORE_PASSWORD}" && -n "${KEY_ALIAS}" ]]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+          elif [[ -z "${KEYSTORE}${KEYSTORE_PASSWORD}${KEY_ALIAS}" ]]; then
+            echo "::warning title=No Android app in this release::The Android signing secrets are not set; see docs/releasing.md."
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::error title=Android signing is only partly set up::ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS must all be set; see docs/releasing.md."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        if: steps.key.outputs.available == 'true'
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        if: steps.key.outputs.available == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Rust cache
+        if: steps.key.outputs.available == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-android
+
+      - name: Install cargo-ndk
+        if: steps.key.outputs.available == 'true'
+        run: command -v cargo-ndk || cargo install cargo-ndk --locked
+
+      - name: Setup Java
+        if: steps.key.outputs.available == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android NDK
+        if: steps.key.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          yes 2>/dev/null | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" >/dev/null || true
+          test -d "${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          # The runner presets this to another version.
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Build the signed APK and app bundle
+        if: steps.key.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          NUT_ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          NUT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NUT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Keystores made with a current keytool have one password for both.
+          NUT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f "${NUT_ANDROID_KEYSTORE}"' EXIT
+          base64 --decode <<<"${KEYSTORE_BASE64}" > "${NUT_ANDROID_KEYSTORE}"
+          # The configuration cache would write the passwords to disk.
+          (cd android && ./gradlew --no-daemon --no-configuration-cache assembleRelease bundleRelease)
+
+      - name: Verify and name the files
+        if: steps.key.outputs.available == 'true'
+        shell: bash
+        run: .github/scripts/package-android.sh android-artifacts
+
+      - name: Upload Android artifacts
+        if: steps.key.outputs.available == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: android-artifacts/*
+          if-no-files-found: error
+
   finalize-draft:
-    name: Upload CLI Artifacts & Checksums to Draft
-    needs: [version, draft-release, build-cli, build-gui]
+    name: Upload CLI & Android Artifacts & Checksums to Draft
+    needs: [version, draft-release, build-cli, build-gui, build-android]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -535,15 +683,15 @@ jobs:
       RELEASE_ID: ${{ needs.draft-release.outputs.release_id }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Download CLI artifacts
-        uses: actions/download-artifact@v4
+      - name: Download CLI and Android artifacts
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Upload CLI archives to the draft release
+      - name: Upload them to the draft release
         shell: bash
         run: .github/scripts/upload-release-assets.sh "${RELEASE_ID}" artifacts/*
 

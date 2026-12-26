@@ -75,7 +75,7 @@ export function App() {
   const [installMethod, setInstallMethod] = useState<
     "homebrew" | "winget" | "curl" | "aur" | "cargo"
   >(PACKAGE_MANAGER_FLAGS.homebrew ? "homebrew" : "curl");
-  const [osTab, setOsTab] = useState<"macos" | "linux" | "windows">("macos");
+  const [osTab, setOsTab] = useState<"macos" | "linux" | "windows" | "android">("macos");
 
   // Interactive CLI command builder state
   const [cliMode, setCliMode] = useState<"file" | "dir" | "stdin">("file");
@@ -717,6 +717,7 @@ export function App() {
                     ["macos", "macOS"],
                     ["linux", "Linux"],
                     ["windows", "Windows"],
+                    ["android", "Android"],
                   ] as const
                 ).map(([osKey, osLabel]) => (
                   <button
@@ -737,6 +738,12 @@ export function App() {
               </div>
             </div>
 
+            {osTab === "android" && release.assets.android.length === 0 && (
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
+                {release.tag} does not include the Android app, Folder Sync for Nextcloud, yet.
+              </p>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {release.assets[osTab].map((asset) => (
                 <div
@@ -747,12 +754,12 @@ export function App() {
                     <div className="flex items-center gap-2">
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
-                          asset.kind === "gui"
+                          asset.kind !== "cli"
                             ? "bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300"
                             : "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
                         }`}
                       >
-                        {asset.kind === "gui" ? "Desktop GUI" : "CLI Binary"}
+                        {{ gui: "Desktop GUI", cli: "CLI Binary", app: "App" }[asset.kind]}
                       </span>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
                         {asset.arch}

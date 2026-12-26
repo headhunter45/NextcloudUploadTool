@@ -6,7 +6,7 @@ interface MarkdownRendererProps {
   release: ReleaseMetadata;
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, repo: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
   const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\))/g;
   let lastIndex = 0;
@@ -33,7 +33,11 @@ function renderInline(text: string): React.ReactNode[] {
         </code>
       );
     } else if (match[4] !== undefined && match[5] !== undefined) {
-      const href = match[5];
+      let href = match[5];
+      if (!/^(https?:|mailto:|#)/.test(href)) {
+        // A link to another file, relative to docs/.
+        href = new URL(href, `https://github.com/${repo}/blob/develop/docs/`).href;
+      }
       tokens.push(
         <a
           key={key++}
@@ -142,6 +146,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     if (imgMatch) {
       const alt = imgMatch[1];
       let src = imgMatch[2];
+      const isPhone = src.startsWith("assets/android-");
       if (src.startsWith("assets/")) {
         const filename = src.replace(/^assets\//, "");
         src = `${import.meta.env.BASE_URL}assets/screenshots/${filename}`;
@@ -154,10 +159,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           <img
             src={src}
             alt={alt}
-            width={960}
-            height={740}
+            {...(isPhone ? { width: 540, height: 1202 } : { width: 960, height: 740 })}
             loading="lazy"
-            className="w-full h-auto rounded-lg border border-slate-700/60"
+            className={`${isPhone ? "max-w-72 mx-auto" : ""} w-full h-auto rounded-lg border border-slate-700/60`}
           />
           {alt && (
             <figcaption className="mt-2.5 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -177,7 +181,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           key={blockKey++}
           className="mt-8 mb-3 text-xl font-bold tracking-tight text-slate-900 dark:text-white"
         >
-          {renderInline(line.slice(3))}
+          {renderInline(line.slice(3), release.repo)}
         </h2>
       );
       i++;
@@ -190,7 +194,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           key={blockKey++}
           className="mt-6 mb-2 text-base font-semibold text-slate-800 dark:text-slate-100"
         >
-          {renderInline(line.slice(4))}
+          {renderInline(line.slice(4), release.repo)}
         </h3>
       );
       i++;
@@ -214,7 +218,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           }`}
         >
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
+            <li key={idx}>{renderInline(item, release.repo)}</li>
           ))}
         </ListTag>
       );
@@ -227,7 +231,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
         key={blockKey++}
         className="my-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
       >
-        {renderInline(line)}
+        {renderInline(line, release.repo)}
       </p>
     );
     i++;

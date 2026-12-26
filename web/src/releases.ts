@@ -3,7 +3,7 @@ export interface ReleaseAssetLink {
   filename: string;
   url: string;
   arch: string;
-  kind: "gui" | "cli";
+  kind: "gui" | "cli" | "app";
 }
 
 export interface ReleaseMetadata {
@@ -16,6 +16,8 @@ export interface ReleaseMetadata {
     macos: ReleaseAssetLink[];
     windows: ReleaseAssetLink[];
     linux: ReleaseAssetLink[];
+    /** Empty if the release has no Android app. */
+    android: ReleaseAssetLink[];
   };
 }
 
@@ -57,6 +59,9 @@ export function buildReleaseMetadata(
     }
     return `${baseDownload}/${fallbackFile}`;
   };
+
+  const apkName = `folder-sync-for-nextcloud-${version}.apk`;
+  const apk = apiAssets?.find((a) => a.name === apkName);
 
   return {
     version,
@@ -167,6 +172,17 @@ export function buildReleaseMetadata(
           kind: "cli",
         },
       ],
+      android: apk
+        ? [
+            {
+              label: "Folder Sync for Nextcloud (.apk)",
+              filename: apkName,
+              url: apk.browser_download_url,
+              arch: "Android 8.0 and later",
+              kind: "app",
+            },
+          ]
+        : [],
       windows: [
         {
           label: "Windows NSIS Installer (.exe)",

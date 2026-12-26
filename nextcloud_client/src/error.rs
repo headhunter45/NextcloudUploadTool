@@ -15,6 +15,12 @@ pub enum NextcloudError {
         stall: std::time::Duration,
     },
 
+    #[error("Download of '{path}' stalled: no data for {} seconds", .stall.as_secs())]
+    DownloadStalled {
+        path: String,
+        stall: std::time::Duration,
+    },
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
@@ -27,6 +33,12 @@ pub enum NextcloudError {
     #[error("Resource not found at '{path}'")]
     NotFound { path: String },
 
+    #[error("'{path}' changed on the server (the upload's precondition failed)")]
+    PreconditionFailed { path: String },
+
+    #[error("'{path}' already exists")]
+    AlreadyExists { path: String },
+
     #[error("Invalid file path '{path}': {reason}")]
     InvalidPath { path: String, reason: String },
 
@@ -35,6 +47,9 @@ pub enum NextcloudError {
 
     #[error("Nextcloud OCS API error (Code {status_code}): {message}")]
     OcsApiError { status_code: i32, message: String },
+
+    #[error("No Nextcloud server was found at '{address}'")]
+    NotNextcloud { address: String },
 
     #[error("{0}")]
     Other(String),

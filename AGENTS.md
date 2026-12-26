@@ -23,7 +23,7 @@ This document defines the operating rules, task lifecycle, and development conve
   - Forbidden: Making commits, modifying files under `.git/`, or modifying git history.
 
 ### Environment & Build Commands
-- Node version: Node 20 as specified in [`.nvmrc`](file:///Users/tom/Projects/Apps/NextcloudUploadTool/.nvmrc).
+- Node version: Node 24 as specified in [`.nvmrc`](file:///Users/tom/Projects/Apps/NextcloudUploadTool/.nvmrc).
 - Backend tests: `cargo test --workspace`
 - Frontend build: `cd gui && npm run build`
 
